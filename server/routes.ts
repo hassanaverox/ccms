@@ -208,7 +208,12 @@ export async function registerRoutes(
 
   app.post("/api/hearings", async (req, res) => {
     try {
-      const validation = insertHearingSchema.omit({ id: true, createdAt: true }).safeParse(req.body);
+      // Convert hearingDate string to Date object for validation
+      const body = {
+        ...req.body,
+        hearingDate: req.body.hearingDate ? new Date(req.body.hearingDate) : undefined,
+      };
+      const validation = insertHearingSchema.omit({ id: true, createdAt: true }).safeParse(body);
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
       }
@@ -222,7 +227,12 @@ export async function registerRoutes(
 
   app.patch("/api/hearings/:id", async (req, res) => {
     try {
-      const validation = insertHearingSchema.partial().safeParse(req.body);
+      // Convert hearingDate string to Date object if provided
+      const body = {
+        ...req.body,
+        ...(req.body.hearingDate ? { hearingDate: new Date(req.body.hearingDate) } : {}),
+      };
+      const validation = insertHearingSchema.partial().safeParse(body);
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
       }

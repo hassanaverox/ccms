@@ -22,6 +22,25 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   ArrowLeft,
   Edit,
   Calendar,
@@ -47,6 +66,20 @@ export default function CaseDetailPage() {
   const params = useParams<{ id: string }>();
   const [noteContent, setNoteContent] = useState("");
   const [isNoteDialogOpen, setIsNoteDialogOpen] = useState(false);
+  const [isDocumentDialogOpen, setIsDocumentDialogOpen] = useState(false);
+  const [isHearingDialogOpen, setIsHearingDialogOpen] = useState(false);
+  const [deleteDocumentId, setDeleteDocumentId] = useState<string | null>(null);
+  const [documentForm, setDocumentForm] = useState({
+    title: "",
+    category: "pleading",
+    fileName: "",
+  });
+  const [hearingForm, setHearingForm] = useState({
+    hearingDate: "",
+    courtRoom: "",
+    judgeName: "",
+    purpose: "",
+  });
   const { toast } = useToast();
 
   const { data: caseData, isLoading, refetch } = useQuery<CaseWithDetails>({
@@ -76,6 +109,87 @@ export default function CaseDetailPage() {
     },
   });
 
+  const createDocumentMutation = useMutation({
+    mutationFn: async (data: { title: string; category: string; fileName: string }) => {
+      return apiRequest("POST", "/api/documents", {
+        ...data,
+        caseId: params.id,
+        fileSize: Math.floor(Math.random() * 500000) + 100000,
+        fileType: "application/pdf",
+        version: 1,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/cases", params.id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/documents"] });
+      toast({
+        title: "Document uploaded",
+        description: "The document has been successfully added.",
+      });
+      setIsDocumentDialogOpen(false);
+      setDocumentForm({ title: "", category: "pleading", fileName: "" });
+      refetch();
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to upload document. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteDocumentMutation = useMutation({
+    mutationFn: async (documentId: string) => {
+      return apiRequest("DELETE", `/api/documents/${documentId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/cases", params.id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/documents"] });
+      toast({
+        title: "Document deleted",
+        description: "The document has been successfully removed.",
+      });
+      setDeleteDocumentId(null);
+      refetch();
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete document. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const createHearingMutation = useMutation({
+    mutationFn: async (data: { hearingDate: string; courtRoom: string; judgeName: string; purpose: string }) => {
+      return apiRequest("POST", "/api/hearings", {
+        ...data,
+        caseId: params.id,
+        isCompleted: false,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/cases", params.id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/hearings"] });
+      toast({
+        title: "Hearing scheduled",
+        description: "The hearing has been successfully added.",
+      });
+      setIsHearingDialogOpen(false);
+      setHearingForm({ hearingDate: "", courtRoom: "", judgeName: "", purpose: "" });
+      refetch();
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to schedule hearing. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleAddNote = () => {
     if (!noteContent.trim()) {
       toast({
@@ -86,6 +200,30 @@ export default function CaseDetailPage() {
       return;
     }
     addNoteMutation.mutate(noteContent);
+  };
+
+  const handleUploadDocument = () => {
+    if (!documentForm.title.trim() || !documentForm.fileName.trim()) {
+      toast({
+        title: "Error",
+        description: "Title and file name are required.",
+        variant: "destructive",
+      });
+      return;
+    }
+    createDocumentMutation.mutate(documentForm);
+  };
+
+  const handleCreateHearing = () => {
+    if (!hearingForm.hearingDate || !hearingForm.purpose.trim()) {
+      toast({
+        title: "Error",
+        description: "Hearing date and purpose are required.",
+        variant: "destructive",
+      });
+      return;
+    }
+    createHearingMutation.mutate(hearingForm);
   };
 
   if (isLoading || !caseData) {
@@ -268,18 +406,97 @@ export default function CaseDetailPage() {
             <TabsContent value="hearings" className="mt-4 space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-semibold">Hearing Schedule</h3>
-                <Button size="sm" data-testid="button-add-hearing">
-                  <Plus className="h-4 w-4 mr-1" />
-                  Add Hearing
-                </Button>
+                <Dialog open={isHearingDialogOpen} onOpenChange={setIsHearingDialogOpen}>
+                  <DialogTrigger asChild>
+                    <Button size="sm" data-testid="button-add-hearing">
+                      <Plus className="h-4 w-4 mr-1" />
+                      Add Hearing
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Schedule Hearing</DialogTitle>
+                      <DialogDescription>
+                        Add a new hearing to this case
+                      </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-4 py-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="hearing-date">Hearing Date *</Label>
+                        <Input
+                          id="hearing-date"
+                          type="datetime-local"
+                          value={hearingForm.hearingDate}
+                          onChange={(e) => setHearingForm({ ...hearingForm, hearingDate: e.target.value })}
+                          data-testid="input-hearing-date"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="hearing-purpose">Purpose *</Label>
+                        <Input
+                          id="hearing-purpose"
+                          placeholder="e.g., Arguments on interim relief"
+                          value={hearingForm.purpose}
+                          onChange={(e) => setHearingForm({ ...hearingForm, purpose: e.target.value })}
+                          data-testid="input-hearing-purpose"
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                          <Label htmlFor="hearing-courtroom">Court Room</Label>
+                          <Input
+                            id="hearing-courtroom"
+                            placeholder="e.g., Court Room 5"
+                            value={hearingForm.courtRoom}
+                            onChange={(e) => setHearingForm({ ...hearingForm, courtRoom: e.target.value })}
+                            data-testid="input-hearing-courtroom"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="hearing-judge">Judge Name</Label>
+                          <Input
+                            id="hearing-judge"
+                            placeholder="e.g., Justice Rashid Ahmed"
+                            value={hearingForm.judgeName}
+                            onChange={(e) => setHearingForm({ ...hearingForm, judgeName: e.target.value })}
+                            data-testid="input-hearing-judge"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                    <DialogFooter>
+                      <Button variant="outline" onClick={() => setIsHearingDialogOpen(false)}>
+                        Cancel
+                      </Button>
+                      <Button
+                        onClick={handleCreateHearing}
+                        disabled={createHearingMutation.isPending}
+                        data-testid="button-save-hearing"
+                      >
+                        {createHearingMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                        Schedule
+                      </Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
               </div>
               <div className="space-y-3">
                 {currentCase.hearings?.map((hearing) => (
                   <HearingCard
                     key={hearing.id}
                     hearing={{ ...hearing, case: currentCase }}
-                    onEdit={() => {}}
-                    onAddNotes={() => {}}
+                    onEdit={() => {
+                      toast({
+                        title: "Edit Hearing",
+                        description: `Editing hearing: ${hearing.purpose}`,
+                      });
+                    }}
+                    onAddNotes={() => {
+                      toast({
+                        title: "Add Notes",
+                        description: "Adding notes to hearing...",
+                      });
+                    }}
                   />
                 ))}
               </div>
@@ -288,19 +505,95 @@ export default function CaseDetailPage() {
             <TabsContent value="documents" className="mt-4 space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-semibold">Case Documents</h3>
-                <Button size="sm" data-testid="button-upload-document">
-                  <Upload className="h-4 w-4 mr-1" />
-                  Upload
-                </Button>
+                <Dialog open={isDocumentDialogOpen} onOpenChange={setIsDocumentDialogOpen}>
+                  <DialogTrigger asChild>
+                    <Button size="sm" data-testid="button-upload-document">
+                      <Upload className="h-4 w-4 mr-1" />
+                      Upload
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Upload Document</DialogTitle>
+                      <DialogDescription>
+                        Add a new document to this case
+                      </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-4 py-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="doc-title">Document Title *</Label>
+                        <Input
+                          id="doc-title"
+                          placeholder="e.g., Written Statement"
+                          value={documentForm.title}
+                          onChange={(e) => setDocumentForm({ ...documentForm, title: e.target.value })}
+                          data-testid="input-document-title"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="doc-filename">File Name *</Label>
+                        <Input
+                          id="doc-filename"
+                          placeholder="e.g., written_statement.pdf"
+                          value={documentForm.fileName}
+                          onChange={(e) => setDocumentForm({ ...documentForm, fileName: e.target.value })}
+                          data-testid="input-document-filename"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="doc-category">Category</Label>
+                        <Select
+                          value={documentForm.category}
+                          onValueChange={(value) => setDocumentForm({ ...documentForm, category: value })}
+                        >
+                          <SelectTrigger data-testid="select-document-category">
+                            <SelectValue placeholder="Select category" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="pleading">Pleading</SelectItem>
+                            <SelectItem value="evidence">Evidence</SelectItem>
+                            <SelectItem value="order">Order</SelectItem>
+                            <SelectItem value="judgment">Judgment</SelectItem>
+                            <SelectItem value="correspondence">Correspondence</SelectItem>
+                            <SelectItem value="miscellaneous">Miscellaneous</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    <DialogFooter>
+                      <Button variant="outline" onClick={() => setIsDocumentDialogOpen(false)}>
+                        Cancel
+                      </Button>
+                      <Button
+                        onClick={handleUploadDocument}
+                        disabled={createDocumentMutation.isPending}
+                        data-testid="button-save-document"
+                      >
+                        {createDocumentMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                        Upload
+                      </Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {currentCase.documents?.map((doc) => (
                   <DocumentCard
                     key={doc.id}
                     document={doc}
-                    onView={() => {}}
-                    onDownload={() => {}}
-                    onDelete={() => {}}
+                    onView={() => {
+                      toast({
+                        title: "View Document",
+                        description: `Opening ${doc.title}...`,
+                      });
+                    }}
+                    onDownload={() => {
+                      toast({
+                        title: "Download Started",
+                        description: `Downloading ${doc.fileName}...`,
+                      });
+                    }}
+                    onDelete={() => setDeleteDocumentId(doc.id)}
                   />
                 ))}
               </div>
@@ -470,6 +763,30 @@ export default function CaseDetailPage() {
           </Card>
         </div>
       </div>
+
+      <AlertDialog open={!!deleteDocumentId} onOpenChange={(open) => !open && setDeleteDocumentId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Document</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete this document? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => deleteDocumentId && deleteDocumentMutation.mutate(deleteDocumentId)}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="button-confirm-delete"
+            >
+              {deleteDocumentMutation.isPending ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : null}
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
