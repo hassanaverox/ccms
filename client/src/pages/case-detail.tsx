@@ -80,6 +80,19 @@ export default function CaseDetailPage() {
     judgeName: "",
     purpose: "",
   });
+  const [editHearingId, setEditHearingId] = useState<string | null>(null);
+  const [isEditHearingDialogOpen, setIsEditHearingDialogOpen] = useState(false);
+  const [editHearingForm, setEditHearingForm] = useState({
+    hearingDate: "",
+    courtRoom: "",
+    judgeName: "",
+    purpose: "",
+    outcome: "",
+    isCompleted: false,
+  });
+  const [hearingNotesId, setHearingNotesId] = useState<string | null>(null);
+  const [isHearingNotesDialogOpen, setIsHearingNotesDialogOpen] = useState(false);
+  const [hearingNotesContent, setHearingNotesContent] = useState("");
   const { toast } = useToast();
 
   const { data: caseData, isLoading, refetch } = useQuery<CaseWithDetails>({
@@ -190,6 +203,56 @@ export default function CaseDetailPage() {
     },
   });
 
+  const updateHearingMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: { hearingDate?: string; courtRoom?: string; judgeName?: string; purpose?: string; outcome?: string; isCompleted?: boolean } }) => {
+      return apiRequest("PATCH", `/api/hearings/${id}`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/cases", params.id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/hearings"] });
+      toast({
+        title: "Hearing updated",
+        description: "The hearing has been successfully updated.",
+      });
+      setIsEditHearingDialogOpen(false);
+      setEditHearingId(null);
+      setEditHearingForm({ hearingDate: "", courtRoom: "", judgeName: "", purpose: "", outcome: "", isCompleted: false });
+      refetch();
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update hearing. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const updateHearingNotesMutation = useMutation({
+    mutationFn: async ({ id, notes }: { id: string; notes: string }) => {
+      return apiRequest("PATCH", `/api/hearings/${id}`, { notes });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/cases", params.id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/hearings"] });
+      toast({
+        title: "Notes saved",
+        description: "The hearing notes have been saved.",
+      });
+      setIsHearingNotesDialogOpen(false);
+      setHearingNotesId(null);
+      setHearingNotesContent("");
+      refetch();
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to save notes. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleAddNote = () => {
     if (!noteContent.trim()) {
       toast({
@@ -224,6 +287,42 @@ export default function CaseDetailPage() {
       return;
     }
     createHearingMutation.mutate(hearingForm);
+  };
+
+  const handleOpenEditHearing = (hearing: any) => {
+    setEditHearingId(hearing.id);
+    const dateStr = new Date(hearing.hearingDate).toISOString().slice(0, 16);
+    setEditHearingForm({
+      hearingDate: dateStr,
+      courtRoom: hearing.courtRoom || "",
+      judgeName: hearing.judgeName || "",
+      purpose: hearing.purpose || "",
+      outcome: hearing.outcome || "",
+      isCompleted: hearing.isCompleted || false,
+    });
+    setIsEditHearingDialogOpen(true);
+  };
+
+  const handleUpdateHearing = () => {
+    if (!editHearingId) return;
+    updateHearingMutation.mutate({
+      id: editHearingId,
+      data: editHearingForm,
+    });
+  };
+
+  const handleOpenHearingNotes = (hearing: any) => {
+    setHearingNotesId(hearing.id);
+    setHearingNotesContent(hearing.notes || "");
+    setIsHearingNotesDialogOpen(true);
+  };
+
+  const handleSaveHearingNotes = () => {
+    if (!hearingNotesId) return;
+    updateHearingNotesMutation.mutate({
+      id: hearingNotesId,
+      notes: hearingNotesContent,
+    });
   };
 
   if (isLoading || !caseData) {
@@ -485,18 +584,8 @@ export default function CaseDetailPage() {
                   <HearingCard
                     key={hearing.id}
                     hearing={{ ...hearing, case: currentCase }}
-                    onEdit={() => {
-                      toast({
-                        title: "Edit Hearing",
-                        description: `Editing hearing: ${hearing.purpose}`,
-                      });
-                    }}
-                    onAddNotes={() => {
-                      toast({
-                        title: "Add Notes",
-                        description: "Adding notes to hearing...",
-                      });
-                    }}
+                    onEdit={() => handleOpenEditHearing(hearing)}
+                    onAddNotes={() => handleOpenHearingNotes(hearing)}
                   />
                 ))}
               </div>
@@ -787,6 +876,134 @@ export default function CaseDetailPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Edit Hearing Dialog */}
+      <Dialog open={isEditHearingDialogOpen} onOpenChange={setIsEditHearingDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Hearing</DialogTitle>
+            <DialogDescription>
+              Update hearing details
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="edit-hearing-date">Date & Time</Label>
+              <Input
+                id="edit-hearing-date"
+                type="datetime-local"
+                value={editHearingForm.hearingDate}
+                onChange={(e) => setEditHearingForm({ ...editHearingForm, hearingDate: e.target.value })}
+                data-testid="input-edit-hearing-date"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-hearing-purpose">Purpose</Label>
+              <Input
+                id="edit-hearing-purpose"
+                placeholder="e.g., Arguments on preliminary objections"
+                value={editHearingForm.purpose}
+                onChange={(e) => setEditHearingForm({ ...editHearingForm, purpose: e.target.value })}
+                data-testid="input-edit-hearing-purpose"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-hearing-courtroom">Court Room</Label>
+                <Input
+                  id="edit-hearing-courtroom"
+                  placeholder="e.g., Court Room 5"
+                  value={editHearingForm.courtRoom}
+                  onChange={(e) => setEditHearingForm({ ...editHearingForm, courtRoom: e.target.value })}
+                  data-testid="input-edit-hearing-courtroom"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-hearing-judge">Judge Name</Label>
+                <Input
+                  id="edit-hearing-judge"
+                  placeholder="e.g., Justice Rashid Ahmed"
+                  value={editHearingForm.judgeName}
+                  onChange={(e) => setEditHearingForm({ ...editHearingForm, judgeName: e.target.value })}
+                  data-testid="input-edit-hearing-judge"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-hearing-outcome">Outcome</Label>
+              <Textarea
+                id="edit-hearing-outcome"
+                placeholder="Enter hearing outcome..."
+                value={editHearingForm.outcome}
+                onChange={(e) => setEditHearingForm({ ...editHearingForm, outcome: e.target.value })}
+                data-testid="input-edit-hearing-outcome"
+              />
+            </div>
+            <div className="flex items-center space-x-2">
+              <input
+                type="checkbox"
+                id="edit-hearing-completed"
+                checked={editHearingForm.isCompleted}
+                onChange={(e) => setEditHearingForm({ ...editHearingForm, isCompleted: e.target.checked })}
+                className="h-4 w-4 rounded border-gray-300"
+                data-testid="checkbox-hearing-completed"
+              />
+              <Label htmlFor="edit-hearing-completed">Mark as Completed</Label>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsEditHearingDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleUpdateHearing}
+              disabled={updateHearingMutation.isPending}
+              data-testid="button-update-hearing"
+            >
+              {updateHearingMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Save Changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Hearing Notes Dialog */}
+      <Dialog open={isHearingNotesDialogOpen} onOpenChange={setIsHearingNotesDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Hearing Notes</DialogTitle>
+            <DialogDescription>
+              Add or edit notes for this hearing
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="hearing-notes">Notes</Label>
+              <Textarea
+                id="hearing-notes"
+                placeholder="Enter hearing notes, observations, or action items..."
+                value={hearingNotesContent}
+                onChange={(e) => setHearingNotesContent(e.target.value)}
+                className="min-h-[150px]"
+                data-testid="input-hearing-notes"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsHearingNotesDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSaveHearingNotes}
+              disabled={updateHearingNotesMutation.isPending}
+              data-testid="button-save-hearing-notes"
+            >
+              {updateHearingNotesMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Save Notes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
