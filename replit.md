@@ -1,0 +1,85 @@
+# Averox Legal - Court Case Management System
+
+## Overview
+A comprehensive multi-tenant SaaS court case management system designed for Pakistani banks. The system enables banks to track and manage litigation across Banking Courts, High Courts, and the Supreme Court of Pakistan.
+
+## Tech Stack
+- **Frontend**: React 18 + TypeScript, Vite, TailwindCSS, Shadcn/UI
+- **Backend**: Express.js + TypeScript
+- **Database**: In-memory storage (MemStorage)
+- **State Management**: TanStack Query v5
+- **Routing**: Wouter
+- **Forms**: React Hook Form + Zod validation
+- **Charts**: Recharts
+- **Icons**: Lucide React
+
+## Project Structure
+```
+├── client/
+│   ├── src/
+│   │   ├── components/       # Reusable UI components
+│   │   │   ├── ui/           # Shadcn components
+│   │   │   ├── app-sidebar.tsx
+│   │   │   ├── status-badge.tsx
+│   │   │   ├── metric-card.tsx
+│   │   │   ├── hearing-card.tsx
+│   │   │   ├── document-card.tsx
+│   │   │   └── ...
+│   │   ├── pages/            # Route pages
+│   │   │   ├── dashboard.tsx
+│   │   │   ├── cases.tsx
+│   │   │   ├── case-detail.tsx
+│   │   │   ├── calendar.tsx
+│   │   │   ├── documents.tsx
+│   │   │   ├── alerts.tsx
+│   │   │   ├── lawyers.tsx
+│   │   │   └── settings.tsx
+│   │   ├── lib/              # Utilities
+│   │   │   ├── utils.ts      # Helper functions (formatPKR, formatDate, etc.)
+│   │   │   ├── theme-provider.tsx
+│   │   │   └── queryClient.ts
+│   │   └── App.tsx           # Main app with routing
+├── server/
+│   ├── routes.ts             # API endpoints
+│   ├── storage.ts            # In-memory data storage
+│   └── index.ts              # Express server setup
+├── shared/
+│   └── schema.ts             # Data models and types
+└── design_guidelines.md      # UI/UX guidelines
+```
+
+## Features
+- **Multi-Tenancy**: Support for multiple bank organizations
+- **Case Management**: Full CRUD for litigation cases
+- **Hearing Tracking**: Calendar view with hearing schedules
+- **Document Management**: Upload, categorize, and version documents
+- **Alert System**: Hearing reminders and deadline notifications
+- **Lawyer Management**: Track panel lawyers and fees
+- **Pakistani Context**: PKR currency, Pakistani courts, cities, and names
+
+## API Endpoints
+- `GET /api/dashboard/metrics` - Dashboard statistics
+- `GET /api/cases` - List all cases (with filtering)
+- `GET /api/cases/:id` - Get case details
+- `POST /api/cases` - Create new case
+- `PATCH /api/cases/:id` - Update case
+- `GET /api/hearings` - List all hearings
+- `POST /api/hearings` - Schedule new hearing
+- `GET /api/documents` - List all documents
+- `POST /api/documents` - Upload document
+- `GET /api/alerts` - List alerts/reminders
+- `GET /api/lawyers` - List panel lawyers
+
+## Running the Project
+The application runs on port 5000. Use `npm run dev` to start.
+
+## Design System
+- **Primary Color**: Teal/Green (HSL 155 65% 28%)
+- **Theme**: Light and dark mode support
+- **Font**: Roboto (primary), Roboto Mono (case numbers)
+- **Border Radius**: Small (rounded-md)
+
+## User Preferences
+- Pakistani date format: DD/MM/YYYY
+- Currency: PKR with comma separators
+- Courts: Banking Courts, High Courts (LHC, SHC, IHC, PHC, BHC), Supreme Court
