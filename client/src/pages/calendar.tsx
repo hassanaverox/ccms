@@ -24,79 +24,21 @@ export default function CalendarPage() {
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
   const [viewMode, setViewMode] = useState<"calendar" | "list">("calendar");
 
-  const { data: hearings, isLoading } = useQuery<HearingWithCase[]>({
+  const { data: hearings = [], isLoading } = useQuery<HearingWithCase[]>({
     queryKey: ["/api/hearings"],
   });
 
-  const mockHearings: HearingWithCase[] = hearings || [
-    {
-      id: "h1",
-      caseId: "1",
-      hearingDate: new Date(Date.now() + 1 * 24 * 60 * 60 * 1000),
-      courtRoom: "Court Room 5",
-      judgeName: "Justice Rashid Ahmed",
-      purpose: "Arguments on interim relief application",
-      isCompleted: false,
-      case: { id: "1", tenantId: "1", caseNumber: "BC-2024-0145", title: "HBL vs Muhammad Aslam Khan", caseType: "recovery", status: "in_progress", litigationStatus: "active", createdAt: new Date(), updatedAt: new Date() },
-      court: { id: "c1", name: "Banking Court Karachi", tier: "banking_court", city: "Karachi" },
-    },
-    {
-      id: "h2",
-      caseId: "2",
-      hearingDate: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000),
-      courtRoom: "Court Room 2",
-      judgeName: "Justice Syed Hassan Shah",
-      purpose: "Cross examination of witness",
-      isCompleted: false,
-      case: { id: "2", tenantId: "1", caseNumber: "HC-2024-0089", title: "MCB Bank vs Allied Industries Ltd", caseType: "mortgage", status: "adjourned", litigationStatus: "active", createdAt: new Date(), updatedAt: new Date() },
-      court: { id: "c2", name: "Lahore High Court", tier: "high_court", city: "Lahore" },
-    },
-    {
-      id: "h3",
-      caseId: "3",
-      hearingDate: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000),
-      courtRoom: "Court Room 8",
-      judgeName: "Justice Amina Bibi",
-      purpose: "Final arguments",
-      isCompleted: false,
-      case: { id: "3", tenantId: "1", caseNumber: "BC-2024-0167", title: "UBL vs Karachi Traders Association", caseType: "guarantee", status: "filed", litigationStatus: "active", createdAt: new Date(), updatedAt: new Date() },
-      court: { id: "c3", name: "Banking Court Lahore", tier: "banking_court", city: "Lahore" },
-    },
-    {
-      id: "h4",
-      caseId: "4",
-      hearingDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      courtRoom: "Court Room 1",
-      judgeName: "Justice Qazi Faez Isa",
-      purpose: "Judgment reserved - pronouncement",
-      isCompleted: false,
-      case: { id: "4", tenantId: "1", caseNumber: "SC-2024-0012", title: "NBP vs Pakistan Steel Mills", caseType: "recovery", status: "reserved", litigationStatus: "active", createdAt: new Date(), updatedAt: new Date() },
-      court: { id: "c4", name: "Supreme Court of Pakistan", tier: "supreme_court", city: "Islamabad" },
-    },
-    {
-      id: "h5",
-      caseId: "1",
-      hearingDate: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
-      courtRoom: "Court Room 5",
-      judgeName: "Justice Rashid Ahmed",
-      purpose: "Evidence recording",
-      isCompleted: false,
-      case: { id: "1", tenantId: "1", caseNumber: "BC-2024-0145", title: "HBL vs Muhammad Aslam Khan", caseType: "recovery", status: "in_progress", litigationStatus: "active", createdAt: new Date(), updatedAt: new Date() },
-      court: { id: "c1", name: "Banking Court Karachi", tier: "banking_court", city: "Karachi" },
-    },
-  ];
-
   const selectedDateHearings = selectedDate
-    ? mockHearings.filter((h) => isSameDay(new Date(h.hearingDate), selectedDate))
+    ? hearings.filter((h) => isSameDay(new Date(h.hearingDate), selectedDate))
     : [];
 
-  const thisWeekHearings = mockHearings.filter((h) => {
+  const thisWeekHearings = hearings.filter((h) => {
     const days = getDaysUntil(h.hearingDate);
     return days >= 0 && days <= 7;
   });
 
   const getHearingsForDate = (date: Date) => {
-    return mockHearings.filter((h) => isSameDay(new Date(h.hearingDate), date));
+    return hearings.filter((h) => isSameDay(new Date(h.hearingDate), date));
   };
 
   const daysInMonth = eachDayOfInterval({
@@ -309,7 +251,7 @@ export default function CalendarPage() {
             <CardTitle>Upcoming Hearings</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            {mockHearings
+            {hearings
               .filter(h => !h.isCompleted)
               .sort((a, b) => new Date(a.hearingDate).getTime() - new Date(b.hearingDate).getTime())
               .map((hearing) => (

@@ -51,124 +51,11 @@ export default function CasesPage() {
   const [courtFilter, setCourtFilter] = useState<string>("all");
   const [showFilters, setShowFilters] = useState(false);
 
-  const { data: cases, isLoading } = useQuery<CaseWithDetails[]>({
+  const { data: cases = [], isLoading } = useQuery<CaseWithDetails[]>({
     queryKey: ["/api/cases"],
   });
 
-  const mockCases: CaseWithDetails[] = cases || [
-    {
-      id: "1",
-      tenantId: "1",
-      caseNumber: "BC-2024-0145",
-      title: "HBL vs Muhammad Aslam Khan",
-      caseType: "recovery",
-      status: "in_progress",
-      litigationStatus: "active",
-      priority: "high",
-      courtId: "c1",
-      judgeName: "Justice Rashid Ahmed",
-      lawyerId: "l1",
-      lawyerFee: "500000",
-      lawyerFeePaid: "200000",
-      claimAmount: "15000000",
-      filingDate: new Date("2024-01-15"),
-      nextHearingDate: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000),
-      description: "Recovery suit for outstanding loan amount",
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      court: { id: "c1", name: "Banking Court Karachi", tier: "banking_court", city: "Karachi" },
-      lawyer: { id: "l1", name: "Adv. Zafar Ali Khan", tenantId: "1" },
-    },
-    {
-      id: "2",
-      tenantId: "1",
-      caseNumber: "HC-2024-0089",
-      title: "MCB Bank vs Allied Industries Ltd",
-      caseType: "mortgage",
-      status: "adjourned",
-      litigationStatus: "active",
-      priority: "medium",
-      courtId: "c2",
-      judgeName: "Justice Syed Hassan Shah",
-      lawyerId: "l2",
-      lawyerFee: "800000",
-      lawyerFeePaid: "400000",
-      claimAmount: "45000000",
-      filingDate: new Date("2024-02-20"),
-      nextHearingDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      court: { id: "c2", name: "Lahore High Court", tier: "high_court", city: "Lahore" },
-      lawyer: { id: "l2", name: "Adv. Fatima Zahra", tenantId: "1" },
-    },
-    {
-      id: "3",
-      tenantId: "1",
-      caseNumber: "BC-2024-0167",
-      title: "UBL vs Karachi Traders Association",
-      caseType: "guarantee",
-      status: "filed",
-      litigationStatus: "active",
-      priority: "low",
-      courtId: "c3",
-      judgeName: "Justice Amina Bibi",
-      lawyerId: "l1",
-      lawyerFee: "300000",
-      lawyerFeePaid: "100000",
-      claimAmount: "8500000",
-      filingDate: new Date("2024-03-10"),
-      nextHearingDate: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      court: { id: "c3", name: "Banking Court Lahore", tier: "banking_court", city: "Lahore" },
-      lawyer: { id: "l1", name: "Adv. Zafar Ali Khan", tenantId: "1" },
-    },
-    {
-      id: "4",
-      tenantId: "1",
-      caseNumber: "SC-2024-0012",
-      title: "NBP vs Pakistan Steel Mills",
-      caseType: "recovery",
-      status: "reserved",
-      litigationStatus: "active",
-      priority: "high",
-      courtId: "c4",
-      judgeName: "Justice Qazi Faez Isa",
-      lawyerId: "l3",
-      lawyerFee: "2000000",
-      lawyerFeePaid: "1500000",
-      claimAmount: "500000000",
-      filingDate: new Date("2023-06-15"),
-      nextHearingDate: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000),
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      court: { id: "c4", name: "Supreme Court of Pakistan", tier: "supreme_court", city: "Islamabad" },
-      lawyer: { id: "l3", name: "Adv. Hamid Khan", tenantId: "1" },
-    },
-    {
-      id: "5",
-      tenantId: "1",
-      caseNumber: "HC-2024-0234",
-      title: "Bank Alfalah vs Textile Exports Pvt Ltd",
-      caseType: "writ",
-      status: "decided",
-      litigationStatus: "decreed",
-      priority: "medium",
-      courtId: "c5",
-      judgeName: "Justice Mansoor Ali Shah",
-      lawyerId: "l2",
-      lawyerFee: "600000",
-      lawyerFeePaid: "600000",
-      claimAmount: "25000000",
-      filingDate: new Date("2023-09-01"),
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      court: { id: "c5", name: "Sindh High Court", tier: "high_court", city: "Karachi" },
-      lawyer: { id: "l2", name: "Adv. Fatima Zahra", tenantId: "1" },
-    },
-  ];
-
-  const filteredCases = mockCases.filter((c) => {
+  const filteredCases = cases.filter((c) => {
     const matchesSearch = searchQuery === "" || 
       c.caseNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
       c.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -402,7 +289,7 @@ export default function CasesPage() {
       </Card>
 
       <div className="flex items-center justify-between text-sm text-muted-foreground">
-        <p>Showing {filteredCases.length} of {mockCases.length} cases</p>
+        <p>Showing {filteredCases.length} of {cases.length} cases</p>
       </div>
     </div>
   );

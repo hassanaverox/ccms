@@ -39,6 +39,20 @@ const CHART_COLORS = [
   "hsl(var(--chart-5))",
 ];
 
+const emptyMetrics: DashboardMetrics = {
+  totalCases: 0,
+  activeCases: 0,
+  pendingHearings: 0,
+  upcomingThisWeek: 0,
+  criticalAlerts: 0,
+  totalClaimAmount: 0,
+  recoveredAmount: 0,
+  casesByStatus: [],
+  casesByType: [],
+  recentCases: [],
+  upcomingHearings: [],
+};
+
 export default function Dashboard() {
   const { data: metrics, isLoading } = useQuery<DashboardMetrics>({
     queryKey: ["/api/dashboard/metrics"],
@@ -48,139 +62,7 @@ export default function Dashboard() {
     return <DashboardSkeleton />;
   }
 
-  const mockMetrics: DashboardMetrics = metrics || {
-    totalCases: 156,
-    activeCases: 89,
-    pendingHearings: 23,
-    upcomingThisWeek: 8,
-    criticalAlerts: 3,
-    totalClaimAmount: 245000000,
-    recoveredAmount: 78500000,
-    casesByStatus: [
-      { status: "Filed", count: 28 },
-      { status: "In Progress", count: 45 },
-      { status: "Adjourned", count: 16 },
-      { status: "Decided", count: 42 },
-      { status: "Appeal", count: 12 },
-      { status: "Closed", count: 13 },
-    ],
-    casesByType: [
-      { type: "Recovery", count: 68 },
-      { type: "Mortgage", count: 34 },
-      { type: "Guarantee", count: 22 },
-      { type: "Writ", count: 18 },
-      { type: "Execution", count: 14 },
-    ],
-    recentCases: [
-      {
-        id: "1",
-        tenantId: "1",
-        caseNumber: "BC-2024-0145",
-        title: "HBL vs Muhammad Aslam Khan",
-        caseType: "recovery",
-        status: "in_progress",
-        litigationStatus: "active",
-        priority: "high",
-        judgeName: "Justice Rashid Ahmed",
-        claimAmount: "15000000",
-        nextHearingDate: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000),
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-      {
-        id: "2",
-        tenantId: "1",
-        caseNumber: "HC-2024-0089",
-        title: "MCB Bank vs Allied Industries Ltd",
-        caseType: "mortgage",
-        status: "adjourned",
-        litigationStatus: "active",
-        priority: "medium",
-        judgeName: "Justice Syed Hassan Shah",
-        claimAmount: "45000000",
-        nextHearingDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-      {
-        id: "3",
-        tenantId: "1",
-        caseNumber: "BC-2024-0167",
-        title: "UBL vs Karachi Traders Association",
-        caseType: "guarantee",
-        status: "filed",
-        litigationStatus: "active",
-        priority: "low",
-        judgeName: "Justice Amina Bibi",
-        claimAmount: "8500000",
-        nextHearingDate: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    ] as CaseWithDetails[],
-    upcomingHearings: [
-      {
-        id: "h1",
-        caseId: "1",
-        hearingDate: new Date(Date.now() + 1 * 24 * 60 * 60 * 1000),
-        courtRoom: "Court Room 5",
-        judgeName: "Justice Rashid Ahmed",
-        purpose: "Arguments on interim relief",
-        isCompleted: false,
-        case: {
-          id: "1",
-          tenantId: "1",
-          caseNumber: "BC-2024-0145",
-          title: "HBL vs Muhammad Aslam Khan",
-          caseType: "recovery",
-          status: "in_progress",
-          litigationStatus: "active",
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        },
-      },
-      {
-        id: "h2",
-        caseId: "2",
-        hearingDate: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000),
-        courtRoom: "Court Room 2",
-        judgeName: "Justice Syed Hassan Shah",
-        purpose: "Cross examination of witness",
-        isCompleted: false,
-        case: {
-          id: "2",
-          tenantId: "1",
-          caseNumber: "HC-2024-0089",
-          title: "MCB Bank vs Allied Industries Ltd",
-          caseType: "mortgage",
-          status: "adjourned",
-          litigationStatus: "active",
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        },
-      },
-      {
-        id: "h3",
-        caseId: "3",
-        hearingDate: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000),
-        courtRoom: "Court Room 8",
-        judgeName: "Justice Amina Bibi",
-        purpose: "Final arguments",
-        isCompleted: false,
-        case: {
-          id: "3",
-          tenantId: "1",
-          caseNumber: "BC-2024-0167",
-          title: "UBL vs Karachi Traders Association",
-          caseType: "guarantee",
-          status: "filed",
-          litigationStatus: "active",
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        },
-      },
-    ] as HearingWithCase[],
-  };
+  const dashboardData = metrics || emptyMetrics;
 
   return (
     <div className="p-6 space-y-6">
@@ -200,26 +82,26 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
           title="Total Cases"
-          value={mockMetrics.totalCases}
-          subtitle={`${mockMetrics.activeCases} active`}
+          value={dashboardData.totalCases}
+          subtitle={`${dashboardData.activeCases} active`}
           icon={Briefcase}
           trend={{ value: 12, isPositive: true }}
         />
         <MetricCard
           title="Pending Hearings"
-          value={mockMetrics.pendingHearings}
-          subtitle={`${mockMetrics.upcomingThisWeek} this week`}
+          value={dashboardData.pendingHearings}
+          subtitle={`${dashboardData.upcomingThisWeek} this week`}
           icon={Gavel}
         />
         <MetricCard
           title="Total Claims"
-          value={formatPKR(mockMetrics.totalClaimAmount)}
-          subtitle={`${formatPKR(mockMetrics.recoveredAmount)} recovered`}
+          value={formatPKR(dashboardData.totalClaimAmount)}
+          subtitle={`${formatPKR(dashboardData.recoveredAmount)} recovered`}
           icon={TrendingUp}
         />
         <MetricCard
           title="Critical Alerts"
-          value={mockMetrics.criticalAlerts}
+          value={dashboardData.criticalAlerts}
           subtitle="Requires attention"
           icon={AlertTriangle}
           iconClassName="bg-destructive/10"
@@ -237,7 +119,7 @@ export default function Dashboard() {
           <CardContent>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={mockMetrics.casesByStatus} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                <BarChart data={dashboardData.casesByStatus} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
                   <XAxis 
                     dataKey="status" 
@@ -273,7 +155,7 @@ export default function Dashboard() {
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
-                    data={mockMetrics.casesByType}
+                    data={dashboardData.casesByType}
                     dataKey="count"
                     nameKey="type"
                     cx="50%"
@@ -282,7 +164,7 @@ export default function Dashboard() {
                     label={({ type, percent }) => `${type} ${(percent * 100).toFixed(0)}%`}
                     labelLine={false}
                   >
-                    {mockMetrics.casesByType.map((_, index) => (
+                    {dashboardData.casesByType.map((_, index) => (
                       <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
                     ))}
                   </Pie>
@@ -315,7 +197,7 @@ export default function Dashboard() {
             </Link>
           </CardHeader>
           <CardContent className="space-y-3">
-            {mockMetrics.recentCases.map((caseItem) => (
+            {dashboardData.recentCases.map((caseItem) => (
               <Link key={caseItem.id} href={`/cases/${caseItem.id}`}>
                 <div 
                   className="flex items-start justify-between gap-4 p-3 rounded-md hover-elevate cursor-pointer border"
@@ -360,7 +242,7 @@ export default function Dashboard() {
             </Link>
           </CardHeader>
           <CardContent className="space-y-3">
-            {mockMetrics.upcomingHearings.map((hearing) => (
+            {dashboardData.upcomingHearings.map((hearing) => (
               <HearingCard 
                 key={hearing.id} 
                 hearing={hearing} 

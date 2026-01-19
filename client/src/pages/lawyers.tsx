@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -32,9 +32,12 @@ import {
   MoreVertical,
   Edit,
   Eye,
-  Briefcase
+  Briefcase,
+  Loader2
 } from "lucide-react";
 import { formatPKR, cn } from "@/lib/utils";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Lawyer } from "@shared/schema";
 
 interface LawyerWithStats extends Lawyer {
@@ -43,83 +46,69 @@ interface LawyerWithStats extends Lawyer {
   pendingFees?: number;
 }
 
+interface LawyerFormData {
+  name: string;
+  firm: string;
+  phone: string;
+  email: string;
+  specialization: string;
+  barCouncilId: string;
+}
+
+const emptyFormData: LawyerFormData = {
+  name: "",
+  firm: "",
+  phone: "",
+  email: "",
+  specialization: "",
+  barCouncilId: "",
+};
+
 export default function LawyersPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [formData, setFormData] = useState<LawyerFormData>(emptyFormData);
+  const { toast } = useToast();
 
-  const { data: lawyers, isLoading } = useQuery<LawyerWithStats[]>({
+  const { data: lawyers = [], isLoading } = useQuery<LawyerWithStats[]>({
     queryKey: ["/api/lawyers"],
   });
 
-  const mockLawyers: LawyerWithStats[] = lawyers || [
-    {
-      id: "l1",
-      tenantId: "1",
-      name: "Adv. Zafar Ali Khan",
-      firm: "Khan & Associates",
-      phone: "0321-1234567",
-      email: "zafar@khanlaw.pk",
-      specialization: "Banking & Finance Law",
-      barCouncilId: "KBC-2015-1234",
-      activeCases: 8,
-      totalFees: 2500000,
-      pendingFees: 800000,
+  const createMutation = useMutation({
+    mutationFn: async (data: LawyerFormData) => {
+      return apiRequest("POST", "/api/lawyers", data);
     },
-    {
-      id: "l2",
-      tenantId: "1",
-      name: "Adv. Fatima Zahra",
-      firm: "Zahra Legal Consultants",
-      phone: "0333-9876543",
-      email: "fatima@zahralegal.pk",
-      specialization: "Corporate Litigation",
-      barCouncilId: "LBC-2012-5678",
-      activeCases: 5,
-      totalFees: 1800000,
-      pendingFees: 400000,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/lawyers"] });
+      toast({
+        title: "Lawyer added",
+        description: "The lawyer has been successfully added to your panel.",
+      });
+      setIsAddOpen(false);
+      setFormData(emptyFormData);
     },
-    {
-      id: "l3",
-      tenantId: "1",
-      name: "Adv. Hamid Khan",
-      firm: "Supreme Law Chambers",
-      phone: "0300-5551234",
-      email: "hamid@slc.pk",
-      specialization: "Constitutional & Supreme Court Practice",
-      barCouncilId: "SCBA-2005-0123",
-      activeCases: 3,
-      totalFees: 5000000,
-      pendingFees: 1500000,
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to add lawyer. Please try again.",
+        variant: "destructive",
+      });
     },
-    {
-      id: "l4",
-      tenantId: "1",
-      name: "Adv. Ayesha Siddiqui",
-      firm: "Siddiqui & Partners",
-      phone: "0312-7778889",
-      email: "ayesha@siddiquilaw.pk",
-      specialization: "Banking Recovery",
-      barCouncilId: "SBC-2018-4567",
-      activeCases: 12,
-      totalFees: 1200000,
-      pendingFees: 300000,
-    },
-    {
-      id: "l5",
-      tenantId: "1",
-      name: "Adv. Imran Ahmed",
-      firm: "Ahmed & Co. Advocates",
-      phone: "0345-1112223",
-      email: "imran@ahmedco.pk",
-      specialization: "Civil Litigation",
-      barCouncilId: "IBC-2010-8901",
-      activeCases: 6,
-      totalFees: 900000,
-      pendingFees: 250000,
-    },
-  ];
+  });
 
-  const filteredLawyers = mockLawyers.filter((lawyer) => {
+  const handleSubmit = () => {
+    if (!formData.name.trim()) {
+      toast({
+        title: "Error",
+        description: "Lawyer name is required.",
+        variant: "destructive",
+      });
+      return;
+    }
+    createMutation.mutate(formData);
+  };
+
+  const filteredLawyers = lawyers.filter((lawyer) => {
     return searchQuery === "" ||
       lawyer.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       lawyer.firm?.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -133,7 +122,7 @@ export default function LawyersPage() {
       .map((n) => n[0])
       .join("")
       .toUpperCase()
-      .slice(0, 2);
+      .slice(0, 2) || name.slice(0, 2).toUpperCase();
   };
 
   if (isLoading) {
@@ -166,36 +155,78 @@ export default function LawyersPage() {
             <div className="space-y-4 py-4">
               <div className="space-y-2">
                 <Label htmlFor="name">Full Name *</Label>
-                <Input id="name" placeholder="e.g., Adv. Ahmad Ali" data-testid="input-lawyer-name" />
+                <Input 
+                  id="name" 
+                  placeholder="e.g., Adv. Ahmad Ali" 
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  data-testid="input-lawyer-name" 
+                />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="firm">Law Firm</Label>
-                <Input id="firm" placeholder="e.g., Ali & Associates" data-testid="input-lawyer-firm" />
+                <Input 
+                  id="firm" 
+                  placeholder="e.g., Ali & Associates" 
+                  value={formData.firm}
+                  onChange={(e) => setFormData({ ...formData, firm: e.target.value })}
+                  data-testid="input-lawyer-firm" 
+                />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="phone">Phone</Label>
-                  <Input id="phone" placeholder="0300-1234567" data-testid="input-lawyer-phone" />
+                  <Input 
+                    id="phone" 
+                    placeholder="0300-1234567" 
+                    value={formData.phone}
+                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                    data-testid="input-lawyer-phone" 
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="email">Email</Label>
-                  <Input id="email" type="email" placeholder="email@example.com" data-testid="input-lawyer-email" />
+                  <Input 
+                    id="email" 
+                    type="email" 
+                    placeholder="email@example.com" 
+                    value={formData.email}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    data-testid="input-lawyer-email" 
+                  />
                 </div>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="specialization">Specialization</Label>
-                <Input id="specialization" placeholder="e.g., Banking & Finance Law" data-testid="input-lawyer-specialization" />
+                <Input 
+                  id="specialization" 
+                  placeholder="e.g., Banking & Finance Law" 
+                  value={formData.specialization}
+                  onChange={(e) => setFormData({ ...formData, specialization: e.target.value })}
+                  data-testid="input-lawyer-specialization" 
+                />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="barId">Bar Council ID</Label>
-                <Input id="barId" placeholder="e.g., KBC-2020-1234" data-testid="input-lawyer-barid" />
+                <Input 
+                  id="barId" 
+                  placeholder="e.g., KBC-2020-1234" 
+                  value={formData.barCouncilId}
+                  onChange={(e) => setFormData({ ...formData, barCouncilId: e.target.value })}
+                  data-testid="input-lawyer-barid" 
+                />
               </div>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setIsAddOpen(false)}>
                 Cancel
               </Button>
-              <Button onClick={() => setIsAddOpen(false)} data-testid="button-save-lawyer">
+              <Button 
+                onClick={handleSubmit} 
+                disabled={createMutation.isPending}
+                data-testid="button-save-lawyer"
+              >
+                {createMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                 Add Lawyer
               </Button>
             </DialogFooter>
@@ -249,7 +280,7 @@ export default function LawyersPage() {
                   </div>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" data-testid={`button-lawyer-menu-${lawyer.id}`}>
+                      <Button variant="ghost" size="icon">
                         <MoreVertical className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>
@@ -270,58 +301,52 @@ export default function LawyersPage() {
                   </DropdownMenu>
                 </div>
 
-                {lawyer.specialization && (
-                  <Badge variant="secondary" className="mt-3">
-                    {lawyer.specialization}
-                  </Badge>
+                <div className="mt-4 space-y-2">
+                  {lawyer.specialization && (
+                    <Badge variant="secondary" className="text-xs">
+                      {lawyer.specialization}
+                    </Badge>
+                  )}
+                  
+                  <div className="space-y-1 text-sm">
+                    {lawyer.phone && (
+                      <div className="flex items-center gap-2 text-muted-foreground">
+                        <Phone className="h-3 w-3" />
+                        <span>{lawyer.phone}</span>
+                      </div>
+                    )}
+                    {lawyer.email && (
+                      <div className="flex items-center gap-2 text-muted-foreground">
+                        <Mail className="h-3 w-3" />
+                        <span>{lawyer.email}</span>
+                      </div>
+                    )}
+                    {lawyer.barCouncilId && (
+                      <div className="flex items-center gap-2 text-muted-foreground">
+                        <Building2 className="h-3 w-3" />
+                        <span>{lawyer.barCouncilId}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {(lawyer.activeCases !== undefined || lawyer.totalFees !== undefined) && (
+                  <div className="mt-4 pt-4 border-t grid grid-cols-2 gap-2 text-sm">
+                    <div>
+                      <p className="text-muted-foreground">Active Cases</p>
+                      <p className="font-semibold">{lawyer.activeCases || 0}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Total Fees</p>
+                      <p className="font-semibold">{formatPKR(lawyer.totalFees || 0)}</p>
+                    </div>
+                  </div>
                 )}
-
-                <div className="mt-4 space-y-2 text-sm">
-                  {lawyer.phone && (
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <Phone className="h-3.5 w-3.5" />
-                      <span>{lawyer.phone}</span>
-                    </div>
-                  )}
-                  {lawyer.email && (
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <Mail className="h-3.5 w-3.5" />
-                      <span className="truncate">{lawyer.email}</span>
-                    </div>
-                  )}
-                  {lawyer.barCouncilId && (
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <Scale className="h-3.5 w-3.5" />
-                      <span className="font-mono text-xs">{lawyer.barCouncilId}</span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="mt-4 pt-4 border-t grid grid-cols-3 gap-2 text-center">
-                  <div>
-                    <p className="text-lg font-semibold">{lawyer.activeCases || 0}</p>
-                    <p className="text-xs text-muted-foreground">Cases</p>
-                  </div>
-                  <div>
-                    <p className="text-lg font-semibold">{formatPKR(lawyer.totalFees || 0).replace("PKR ", "")}</p>
-                    <p className="text-xs text-muted-foreground">Total Fees</p>
-                  </div>
-                  <div>
-                    <p className="text-lg font-semibold text-amber-600 dark:text-amber-400">
-                      {formatPKR(lawyer.pendingFees || 0).replace("PKR ", "")}
-                    </p>
-                    <p className="text-xs text-muted-foreground">Pending</p>
-                  </div>
-                </div>
               </CardContent>
             </Card>
           ))}
         </div>
       )}
-
-      <div className="text-sm text-muted-foreground">
-        Showing {filteredLawyers.length} of {mockLawyers.length} lawyers
-      </div>
     </div>
   );
 }
@@ -331,33 +356,31 @@ function LawyersSkeleton() {
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <Skeleton className="h-8 w-28" />
+          <Skeleton className="h-8 w-32" />
           <Skeleton className="h-4 w-48 mt-2" />
         </div>
         <Skeleton className="h-10 w-32" />
       </div>
-
       <Card>
         <CardContent className="p-4">
-          <Skeleton className="h-10 w-80" />
+          <Skeleton className="h-10 w-full max-w-md" />
         </CardContent>
       </Card>
-
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {[...Array(6)].map((_, i) => (
+        {[1, 2, 3, 4, 5, 6].map((i) => (
           <Card key={i}>
             <CardContent className="p-6">
               <div className="flex items-center gap-3">
                 <Skeleton className="h-12 w-12 rounded-full" />
-                <div>
-                  <Skeleton className="h-5 w-32" />
-                  <Skeleton className="h-4 w-24 mt-1" />
+                <div className="space-y-2">
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="h-3 w-24" />
                 </div>
               </div>
-              <Skeleton className="h-6 w-40 mt-3" />
               <div className="mt-4 space-y-2">
-                <Skeleton className="h-4 w-28" />
-                <Skeleton className="h-4 w-36" />
+                <Skeleton className="h-5 w-20" />
+                <Skeleton className="h-3 w-full" />
+                <Skeleton className="h-3 w-3/4" />
               </div>
             </CardContent>
           </Card>

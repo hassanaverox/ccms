@@ -45,82 +45,11 @@ export default function AlertsPage() {
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [selectedAlerts, setSelectedAlerts] = useState<string[]>([]);
 
-  const { data: alerts, isLoading } = useQuery<AlertWithDetails[]>({
+  const { data: alerts = [], isLoading } = useQuery<AlertWithDetails[]>({
     queryKey: ["/api/alerts"],
   });
 
-  const mockAlerts: AlertWithDetails[] = alerts || [
-    {
-      id: "a1",
-      tenantId: "1",
-      caseId: "1",
-      hearingId: "h1",
-      title: "Upcoming Hearing Tomorrow",
-      message: "HBL vs Muhammad Aslam Khan - Arguments on interim relief at Banking Court Karachi, Court Room 5",
-      alertType: "hearing_reminder",
-      alertDate: new Date(Date.now() + 1 * 24 * 60 * 60 * 1000),
-      isRead: false,
-      isDismissed: false,
-      createdAt: new Date(),
-      case: { id: "1", tenantId: "1", caseNumber: "BC-2024-0145", title: "HBL vs Muhammad Aslam Khan", caseType: "recovery", status: "in_progress", litigationStatus: "active", createdAt: new Date(), updatedAt: new Date() },
-    },
-    {
-      id: "a2",
-      tenantId: "1",
-      caseId: "2",
-      hearingId: "h2",
-      title: "Hearing in 2 Days",
-      message: "MCB Bank vs Allied Industries - Cross examination at Lahore High Court",
-      alertType: "hearing_reminder",
-      alertDate: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000),
-      isRead: false,
-      isDismissed: false,
-      createdAt: new Date(),
-      case: { id: "2", tenantId: "1", caseNumber: "HC-2024-0089", title: "MCB Bank vs Allied Industries Ltd", caseType: "mortgage", status: "adjourned", litigationStatus: "active", createdAt: new Date(), updatedAt: new Date() },
-    },
-    {
-      id: "a3",
-      tenantId: "1",
-      caseId: "1",
-      title: "Document Submission Deadline",
-      message: "Submit rejoinder affidavit for BC-2024-0145 by this Friday",
-      alertType: "deadline",
-      alertDate: new Date(Date.now() + 4 * 24 * 60 * 60 * 1000),
-      isRead: false,
-      isDismissed: false,
-      createdAt: new Date(),
-      case: { id: "1", tenantId: "1", caseNumber: "BC-2024-0145", title: "HBL vs Muhammad Aslam Khan", caseType: "recovery", status: "in_progress", litigationStatus: "active", createdAt: new Date(), updatedAt: new Date() },
-    },
-    {
-      id: "a4",
-      tenantId: "1",
-      caseId: "4",
-      hearingId: "h4",
-      title: "Supreme Court Hearing Next Week",
-      message: "NBP vs Pakistan Steel Mills - Judgment pronouncement at Supreme Court",
-      alertType: "hearing_reminder",
-      alertDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      isRead: true,
-      isDismissed: false,
-      createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
-      case: { id: "4", tenantId: "1", caseNumber: "SC-2024-0012", title: "NBP vs Pakistan Steel Mills", caseType: "recovery", status: "reserved", litigationStatus: "active", createdAt: new Date(), updatedAt: new Date() },
-    },
-    {
-      id: "a5",
-      tenantId: "1",
-      caseId: "3",
-      title: "Lawyer Fee Payment Due",
-      message: "Payment of PKR 100,000 due for Adv. Zafar Ali Khan in case BC-2024-0167",
-      alertType: "custom",
-      alertDate: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000),
-      isRead: true,
-      isDismissed: false,
-      createdAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000),
-      case: { id: "3", tenantId: "1", caseNumber: "BC-2024-0167", title: "UBL vs Karachi Traders Association", caseType: "guarantee", status: "filed", litigationStatus: "active", createdAt: new Date(), updatedAt: new Date() },
-    },
-  ];
-
-  const filteredAlerts = mockAlerts.filter((alert) => {
+  const filteredAlerts = alerts.filter((alert) => {
     if (alert.isDismissed) return false;
     
     const matchesReadFilter = 
@@ -135,8 +64,8 @@ export default function AlertsPage() {
     return matchesReadFilter && matchesTypeFilter;
   });
 
-  const unreadCount = mockAlerts.filter(a => !a.isRead && !a.isDismissed).length;
-  const urgentCount = mockAlerts.filter(a => !a.isDismissed && getDaysUntil(a.alertDate) <= 2).length;
+  const unreadCount = alerts.filter(a => !a.isRead && !a.isDismissed).length;
+  const urgentCount = alerts.filter(a => !a.isDismissed && getDaysUntil(a.alertDate) <= 2).length;
 
   const toggleSelectAll = () => {
     if (selectedAlerts.length === filteredAlerts.length) {
@@ -184,7 +113,7 @@ export default function AlertsPage() {
               <Bell className="h-5 w-5 text-primary" />
             </div>
             <div>
-              <p className="text-2xl font-semibold">{mockAlerts.filter(a => !a.isDismissed).length}</p>
+              <p className="text-2xl font-semibold">{alerts.filter(a => !a.isDismissed).length}</p>
               <p className="text-sm text-muted-foreground">Total Alerts</p>
             </div>
           </CardContent>

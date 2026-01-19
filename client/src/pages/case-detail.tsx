@@ -36,79 +36,80 @@ import {
   MessageSquare,
   Plus,
   MoreVertical,
+  Loader2,
 } from "lucide-react";
 import { formatPKR, formatDate, getCourtTierLabel, cn } from "@/lib/utils";
-import type { CaseWithDetails, Hearing, Document, CaseNote, CaseParty } from "@shared/schema";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { CaseWithDetails } from "@shared/schema";
 
 export default function CaseDetailPage() {
   const params = useParams<{ id: string }>();
   const [noteContent, setNoteContent] = useState("");
   const [isNoteDialogOpen, setIsNoteDialogOpen] = useState(false);
+  const { toast } = useToast();
 
-  const { data: caseData, isLoading } = useQuery<CaseWithDetails>({
+  const { data: caseData, isLoading, refetch } = useQuery<CaseWithDetails>({
     queryKey: ["/api/cases", params.id],
   });
 
-  const mockCase: CaseWithDetails = caseData || {
-    id: params.id || "1",
-    tenantId: "1",
-    caseNumber: "BC-2024-0145",
-    title: "HBL vs Muhammad Aslam Khan",
-    caseType: "recovery",
-    status: "in_progress",
-    litigationStatus: "active",
-    priority: "high",
-    courtId: "c1",
-    judgeName: "Justice Rashid Ahmed",
-    lawyerId: "l1",
-    lawyerFee: "500000",
-    lawyerFeePaid: "200000",
-    claimAmount: "15000000",
-    filingDate: new Date("2024-01-15"),
-    nextHearingDate: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000),
-    description: "Recovery suit filed against the defendant for outstanding loan amount of PKR 15,000,000. The defendant had availed a business loan facility which has defaulted. Multiple notices were issued but no response received. The bank is seeking recovery of principal along with markup and legal costs.",
-    createdAt: new Date("2024-01-15"),
-    updatedAt: new Date(),
-    court: { id: "c1", name: "Banking Court Karachi", tier: "banking_court", city: "Karachi", address: "City Courts Complex, Karachi" },
-    lawyer: { id: "l1", name: "Adv. Zafar Ali Khan", tenantId: "1", firm: "Khan & Associates", phone: "0321-1234567", email: "zafar@khanlaw.pk", specialization: "Banking & Finance Law", barCouncilId: "KBC-2015-1234" },
-    parties: [
-      { id: "p1", caseId: "1", name: "Habib Bank Limited", role: "plaintiff", phone: "021-111-422-422" },
-      { id: "p2", caseId: "1", name: "Muhammad Aslam Khan", role: "defendant", cnic: "42101-1234567-8", phone: "0300-1234567", address: "House 123, Block F, North Nazimabad, Karachi" },
-      { id: "p3", caseId: "1", name: "Fatima Begum", role: "guarantor", cnic: "42101-8765432-1", phone: "0312-9876543" },
-    ],
-    hearings: [
-      { id: "h1", caseId: "1", hearingDate: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000), courtRoom: "Court Room 5", judgeName: "Justice Rashid Ahmed", purpose: "Arguments on interim relief application", isCompleted: false },
-      { id: "h2", caseId: "1", hearingDate: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000), courtRoom: "Court Room 5", judgeName: "Justice Rashid Ahmed", purpose: "Filing of written statement", outcome: "Defendant's counsel sought time for filing written statement. Adjourned.", isCompleted: true },
-      { id: "h3", caseId: "1", hearingDate: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000), courtRoom: "Court Room 3", judgeName: "Justice Rashid Ahmed", purpose: "First hearing - Service of summons", outcome: "Summons served on defendant. Next date fixed for written statement.", isCompleted: true },
-    ],
-    documents: [
-      { id: "d1", caseId: "1", title: "Plaint", category: "pleading", fileName: "plaint_bc_2024_0145.pdf", fileSize: 245000, fileType: "application/pdf", version: 1, uploadedAt: new Date("2024-01-15") },
-      { id: "d2", caseId: "1", title: "Loan Agreement", category: "evidence", fileName: "loan_agreement.pdf", fileSize: 1200000, fileType: "application/pdf", version: 1, tags: ["loan", "primary evidence"], uploadedAt: new Date("2024-01-15") },
-      { id: "d3", caseId: "1", title: "Bank Statement", category: "evidence", fileName: "bank_statement_2023.pdf", fileSize: 890000, fileType: "application/pdf", version: 1, uploadedAt: new Date("2024-01-20") },
-      { id: "d4", caseId: "1", title: "Notice to Defendant", category: "correspondence", fileName: "legal_notice.pdf", fileSize: 156000, fileType: "application/pdf", version: 2, uploadedAt: new Date("2023-12-01") },
-    ],
-    notes: [
-      { id: "n1", caseId: "1", content: "Defendant's counsel mentioned they may seek out-of-court settlement. Need to discuss with legal head.", createdAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
-      { id: "n2", caseId: "1", content: "Filed interim relief application for attachment of defendant's property as security.", createdAt: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000) },
-    ],
+  const addNoteMutation = useMutation({
+    mutationFn: async (content: string) => {
+      return apiRequest("POST", `/api/cases/${params.id}/notes`, { content });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/cases", params.id] });
+      toast({
+        title: "Note added",
+        description: "The note has been successfully added.",
+      });
+      setIsNoteDialogOpen(false);
+      setNoteContent("");
+      refetch();
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to add note. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleAddNote = () => {
+    if (!noteContent.trim()) {
+      toast({
+        title: "Error",
+        description: "Note content is required.",
+        variant: "destructive",
+      });
+      return;
+    }
+    addNoteMutation.mutate(noteContent);
   };
 
+  if (isLoading || !caseData) {
+    return <CaseDetailSkeleton />;
+  }
+
+  const currentCase = caseData;
+
   const timelineEvents = [
-    ...(mockCase.hearings?.map(h => ({
+    ...(currentCase.hearings?.map(h => ({
       id: h.id,
       type: "hearing" as const,
       title: h.purpose || "Hearing",
-      description: h.outcome,
+      description: h.outcome || undefined,
       date: h.hearingDate,
     })) || []),
-    ...(mockCase.documents?.map(d => ({
+    ...(currentCase.documents?.map(d => ({
       id: d.id,
       type: "document" as const,
       title: `${d.title} uploaded`,
       description: d.category,
       date: d.uploadedAt || new Date(),
     })) || []),
-    ...(mockCase.notes?.map(n => ({
+    ...(currentCase.notes?.map(n => ({
       id: n.id,
       type: "note" as const,
       title: "Note added",
@@ -117,13 +118,9 @@ export default function CaseDetailPage() {
     })) || []),
   ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
-  const feePercentage = mockCase.lawyerFee && mockCase.lawyerFeePaid 
-    ? (parseFloat(mockCase.lawyerFeePaid as string) / parseFloat(mockCase.lawyerFee as string)) * 100 
+  const feePercentage = currentCase.lawyerFee && currentCase.lawyerFeePaid 
+    ? (parseFloat(currentCase.lawyerFeePaid as string) / parseFloat(currentCase.lawyerFee as string)) * 100 
     : 0;
-
-  if (isLoading) {
-    return <CaseDetailSkeleton />;
-  }
 
   return (
     <div className="p-6 space-y-6">
@@ -136,13 +133,13 @@ export default function CaseDetailPage() {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-mono text-sm text-muted-foreground">
-              {mockCase.caseNumber}
+              {currentCase.caseNumber}
             </span>
-            <StatusBadge status={mockCase.status} />
-            <StatusBadge status={mockCase.priority || "medium"} type="priority" />
-            <StatusBadge status={mockCase.litigationStatus} type="litigation" />
+            <StatusBadge status={currentCase.status} />
+            <StatusBadge status={currentCase.priority || "medium"} type="priority" />
+            <StatusBadge status={currentCase.litigationStatus} type="litigation" />
           </div>
-          <h1 className="text-2xl font-semibold mt-1">{mockCase.title}</h1>
+          <h1 className="text-2xl font-semibold mt-1">{currentCase.title}</h1>
         </div>
         <div className="flex items-center gap-2">
           <Link href={`/cases/${params.id}/edit`}>
@@ -176,7 +173,7 @@ export default function CaseDetailPage() {
                 </CardHeader>
                 <CardContent>
                   <p className="text-sm text-muted-foreground leading-relaxed">
-                    {mockCase.description || "No description provided."}
+                    {currentCase.description || "No description provided."}
                   </p>
                 </CardContent>
               </Card>
@@ -186,7 +183,7 @@ export default function CaseDetailPage() {
                   <CardTitle className="text-lg">Parties Involved</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  {mockCase.parties?.map((party) => (
+                  {currentCase.parties?.map((party) => (
                     <div key={party.id} className="flex items-start gap-3 p-3 rounded-md bg-muted/50" data-testid={`party-${party.id}`}>
                       <div className="p-2 rounded-md bg-background">
                         <User className="h-4 w-4 text-muted-foreground" />
@@ -237,7 +234,12 @@ export default function CaseDetailPage() {
                         <Button variant="outline" onClick={() => setIsNoteDialogOpen(false)}>
                           Cancel
                         </Button>
-                        <Button onClick={() => setIsNoteDialogOpen(false)} data-testid="button-save-note">
+                        <Button 
+                          onClick={handleAddNote} 
+                          disabled={addNoteMutation.isPending}
+                          data-testid="button-save-note"
+                        >
+                          {addNoteMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                           Save Note
                         </Button>
                       </DialogFooter>
@@ -245,12 +247,12 @@ export default function CaseDetailPage() {
                   </Dialog>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  {mockCase.notes?.length === 0 ? (
+                  {currentCase.notes?.length === 0 ? (
                     <p className="text-sm text-muted-foreground text-center py-4">
                       No notes yet
                     </p>
                   ) : (
-                    mockCase.notes?.map((note) => (
+                    currentCase.notes?.map((note) => (
                       <div key={note.id} className="p-3 rounded-md bg-muted/50" data-testid={`note-${note.id}`}>
                         <p className="text-sm">{note.content}</p>
                         <p className="text-xs text-muted-foreground mt-2">
@@ -272,10 +274,10 @@ export default function CaseDetailPage() {
                 </Button>
               </div>
               <div className="space-y-3">
-                {mockCase.hearings?.map((hearing) => (
+                {currentCase.hearings?.map((hearing) => (
                   <HearingCard
                     key={hearing.id}
-                    hearing={{ ...hearing, case: mockCase }}
+                    hearing={{ ...hearing, case: currentCase }}
                     onEdit={() => {}}
                     onAddNotes={() => {}}
                   />
@@ -292,7 +294,7 @@ export default function CaseDetailPage() {
                 </Button>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {mockCase.documents?.map((doc) => (
+                {currentCase.documents?.map((doc) => (
                   <DocumentCard
                     key={doc.id}
                     document={doc}
@@ -314,7 +316,7 @@ export default function CaseDetailPage() {
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <p className="text-3xl font-semibold">{formatPKR(mockCase.claimAmount)}</p>
+                    <p className="text-3xl font-semibold">{formatPKR(currentCase.claimAmount)}</p>
                     <p className="text-sm text-muted-foreground mt-1">
                       Principal amount claimed in suit
                     </p>
@@ -329,11 +331,11 @@ export default function CaseDetailPage() {
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <p className="text-3xl font-semibold">{formatPKR(mockCase.lawyerFee)}</p>
+                    <p className="text-3xl font-semibold">{formatPKR(currentCase.lawyerFee)}</p>
                     <div className="mt-2">
                       <div className="flex items-center justify-between text-sm">
                         <span className="text-muted-foreground">Paid</span>
-                        <span>{formatPKR(mockCase.lawyerFeePaid)}</span>
+                        <span>{formatPKR(currentCase.lawyerFeePaid)}</span>
                       </div>
                       <div className="h-2 bg-muted rounded-full mt-2 overflow-hidden">
                         <div 
@@ -375,29 +377,29 @@ export default function CaseDetailPage() {
             <CardContent className="space-y-3">
               <div>
                 <p className="text-sm text-muted-foreground">Court</p>
-                <p className="font-medium">{mockCase.court?.name}</p>
+                <p className="font-medium">{currentCase.court?.name}</p>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Court Type</p>
-                <p className="font-medium">{getCourtTierLabel(mockCase.court?.tier || "")}</p>
+                <p className="font-medium">{getCourtTierLabel(currentCase.court?.tier || "")}</p>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">City</p>
-                <p className="font-medium">{mockCase.court?.city}</p>
+                <p className="font-medium">{currentCase.court?.city}</p>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Presiding Judge</p>
-                <p className="font-medium">{mockCase.judgeName || "-"}</p>
+                <p className="font-medium">{currentCase.judgeName || "-"}</p>
               </div>
               <Separator />
               <div>
                 <p className="text-sm text-muted-foreground">Filing Date</p>
-                <p className="font-medium">{formatDate(mockCase.filingDate)}</p>
+                <p className="font-medium">{formatDate(currentCase.filingDate)}</p>
               </div>
-              {mockCase.nextHearingDate && (
+              {currentCase.nextHearingDate && (
                 <div>
                   <p className="text-sm text-muted-foreground">Next Hearing</p>
-                  <p className="font-medium text-primary">{formatDate(mockCase.nextHearingDate)}</p>
+                  <p className="font-medium text-primary">{formatDate(currentCase.nextHearingDate)}</p>
                 </div>
               )}
             </CardContent>
@@ -413,30 +415,30 @@ export default function CaseDetailPage() {
             <CardContent className="space-y-3">
               <div>
                 <p className="text-sm text-muted-foreground">Advocate</p>
-                <p className="font-medium">{mockCase.lawyer?.name}</p>
+                <p className="font-medium">{currentCase.lawyer?.name}</p>
               </div>
-              {mockCase.lawyer?.firm && (
+              {currentCase.lawyer?.firm && (
                 <div>
                   <p className="text-sm text-muted-foreground">Firm</p>
-                  <p className="font-medium">{mockCase.lawyer.firm}</p>
+                  <p className="font-medium">{currentCase.lawyer.firm}</p>
                 </div>
               )}
-              {mockCase.lawyer?.phone && (
+              {currentCase.lawyer?.phone && (
                 <div>
                   <p className="text-sm text-muted-foreground">Phone</p>
-                  <p className="font-medium">{mockCase.lawyer.phone}</p>
+                  <p className="font-medium">{currentCase.lawyer.phone}</p>
                 </div>
               )}
-              {mockCase.lawyer?.email && (
+              {currentCase.lawyer?.email && (
                 <div>
                   <p className="text-sm text-muted-foreground">Email</p>
-                  <p className="font-medium text-sm">{mockCase.lawyer.email}</p>
+                  <p className="font-medium text-sm">{currentCase.lawyer.email}</p>
                 </div>
               )}
-              {mockCase.lawyer?.barCouncilId && (
+              {currentCase.lawyer?.barCouncilId && (
                 <div>
                   <p className="text-sm text-muted-foreground">Bar Council ID</p>
-                  <p className="font-mono text-sm">{mockCase.lawyer.barCouncilId}</p>
+                  <p className="font-mono text-sm">{currentCase.lawyer.barCouncilId}</p>
                 </div>
               )}
             </CardContent>
@@ -449,17 +451,17 @@ export default function CaseDetailPage() {
             <CardContent className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm text-muted-foreground">Total Hearings</span>
-                <span className="font-medium">{mockCase.hearings?.length || 0}</span>
+                <span className="font-medium">{currentCase.hearings?.length || 0}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-sm text-muted-foreground">Documents</span>
-                <span className="font-medium">{mockCase.documents?.length || 0}</span>
+                <span className="font-medium">{currentCase.documents?.length || 0}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-sm text-muted-foreground">Case Age</span>
                 <span className="font-medium">
-                  {mockCase.filingDate 
-                    ? Math.floor((Date.now() - new Date(mockCase.filingDate).getTime()) / (1000 * 60 * 60 * 24)) + " days"
+                  {currentCase.filingDate 
+                    ? Math.floor((Date.now() - new Date(currentCase.filingDate).getTime()) / (1000 * 60 * 60 * 24)) + " days"
                     : "-"
                   }
                 </span>

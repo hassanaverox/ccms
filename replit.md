@@ -60,15 +60,27 @@ A comprehensive multi-tenant SaaS court case management system designed for Paki
 ## API Endpoints
 - `GET /api/dashboard/metrics` - Dashboard statistics
 - `GET /api/cases` - List all cases (with filtering)
-- `GET /api/cases/:id` - Get case details
+- `GET /api/cases/:id` - Get case details with parties, hearings, documents, notes
 - `POST /api/cases` - Create new case
 - `PATCH /api/cases/:id` - Update case
+- `POST /api/cases/:id/notes` - Add note to case
 - `GET /api/hearings` - List all hearings
 - `POST /api/hearings` - Schedule new hearing
 - `GET /api/documents` - List all documents
 - `POST /api/documents` - Upload document
 - `GET /api/alerts` - List alerts/reminders
+- `PATCH /api/alerts/:id` - Mark alert read/dismissed
 - `GET /api/lawyers` - List panel lawyers
+- `POST /api/lawyers` - Add new lawyer
+- `GET /api/tenants` - List all tenants
+
+## CRUD Implementation
+All pages use TanStack Query for data fetching with useMutation for create/update operations:
+- **Lawyers**: Create lawyers via dialog with form validation
+- **Documents**: Upload documents with case selection
+- **Case Notes**: Add notes from case detail page
+- **Alerts**: Mark as read/dismissed via mutations
+All mutations invalidate relevant query cache and show toast notifications for success/error
 
 ## Running the Project
 The application runs on port 5000. Use `npm run dev` to start.

@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,7 +33,8 @@ import {
   FileText,
   Folder,
   SlidersHorizontal,
-  X
+  X,
+  Loader2
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { documentCategories } from "@shared/schema";
@@ -46,30 +49,83 @@ const categoryLabels: Record<string, string> = {
   miscellaneous: "Miscellaneous",
 };
 
+interface DocumentFormData {
+  title: string;
+  category: string;
+  caseId: string;
+}
+
+const emptyDocFormData: DocumentFormData = {
+  title: "",
+  category: "pleading",
+  caseId: "",
+};
+
 export default function DocumentsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [docFormData, setDocFormData] = useState<DocumentFormData>(emptyDocFormData);
+  const { toast } = useToast();
 
-  const { data: documents, isLoading } = useQuery<Document[]>({
+  const { data: documents = [], isLoading } = useQuery<Document[]>({
     queryKey: ["/api/documents"],
   });
 
-  const mockDocuments: Document[] = documents || [
-    { id: "d1", caseId: "1", title: "Plaint - HBL vs Aslam", category: "pleading", fileName: "plaint_bc_2024_0145.pdf", fileSize: 245000, fileType: "application/pdf", version: 1, uploadedAt: new Date("2024-01-15") },
-    { id: "d2", caseId: "1", title: "Loan Agreement", category: "evidence", fileName: "loan_agreement.pdf", fileSize: 1200000, fileType: "application/pdf", version: 1, tags: ["loan", "primary"], uploadedAt: new Date("2024-01-15") },
-    { id: "d3", caseId: "2", title: "Mortgage Deed", category: "evidence", fileName: "mortgage_deed.pdf", fileSize: 890000, fileType: "application/pdf", version: 1, uploadedAt: new Date("2024-01-20") },
-    { id: "d4", caseId: "1", title: "Legal Notice", category: "correspondence", fileName: "legal_notice.pdf", fileSize: 156000, fileType: "application/pdf", version: 2, uploadedAt: new Date("2023-12-01") },
-    { id: "d5", caseId: "3", title: "Guarantee Agreement", category: "evidence", fileName: "guarantee.pdf", fileSize: 520000, fileType: "application/pdf", version: 1, uploadedAt: new Date("2024-02-10") },
-    { id: "d6", caseId: "2", title: "Interim Order", category: "order", fileName: "interim_order_hc.pdf", fileSize: 180000, fileType: "application/pdf", version: 1, uploadedAt: new Date("2024-03-05") },
-    { id: "d7", caseId: "4", title: "Supreme Court Judgment", category: "judgment", fileName: "sc_judgment.pdf", fileSize: 2500000, fileType: "application/pdf", version: 1, uploadedAt: new Date("2024-01-28") },
-    { id: "d8", caseId: "5", title: "Written Statement", category: "pleading", fileName: "written_statement.pdf", fileSize: 340000, fileType: "application/pdf", version: 1, uploadedAt: new Date("2024-02-15") },
-    { id: "d9", caseId: "1", title: "Bank Statement 2023", category: "evidence", fileName: "bank_statement.pdf", fileSize: 890000, fileType: "application/pdf", version: 1, tags: ["financial"], uploadedAt: new Date("2024-01-18") },
-    { id: "d10", caseId: "2", title: "Reply to Notice", category: "correspondence", fileName: "reply_notice.pdf", fileSize: 120000, fileType: "application/pdf", version: 1, uploadedAt: new Date("2024-01-25") },
-  ];
+  const { data: cases = [] } = useQuery<Array<{ id: string; caseNumber: string; title: string }>>({
+    queryKey: ["/api/cases"],
+  });
 
-  const filteredDocuments = mockDocuments.filter((doc) => {
+  const createDocMutation = useMutation({
+    mutationFn: async (data: DocumentFormData) => {
+      return apiRequest("POST", "/api/documents", {
+        ...data,
+        fileName: `${data.title.toLowerCase().replace(/\s+/g, "_")}.pdf`,
+        fileSize: 100000,
+        fileType: "application/pdf",
+        version: 1,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/documents"] });
+      toast({
+        title: "Document uploaded",
+        description: "The document has been successfully uploaded.",
+      });
+      setIsUploadOpen(false);
+      setDocFormData(emptyDocFormData);
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to upload document. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleUpload = () => {
+    if (!docFormData.title.trim()) {
+      toast({
+        title: "Error",
+        description: "Document title is required.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (!docFormData.caseId) {
+      toast({
+        title: "Error",
+        description: "Please select a case.",
+        variant: "destructive",
+      });
+      return;
+    }
+    createDocMutation.mutate(docFormData);
+  };
+
+  const filteredDocuments = documents.filter((doc) => {
     const matchesSearch = searchQuery === "" ||
       doc.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       doc.fileName.toLowerCase().includes(searchQuery.toLowerCase());
@@ -80,7 +136,7 @@ export default function DocumentsPage() {
   });
 
   const documentsByCategory = documentCategories.reduce((acc, category) => {
-    acc[category] = mockDocuments.filter((d) => d.category === category).length;
+    acc[category] = documents.filter((d) => d.category === category).length;
     return acc;
   }, {} as Record<string, number>);
 
@@ -113,12 +169,21 @@ export default function DocumentsPage() {
             </DialogHeader>
             <div className="space-y-4 py-4">
               <div className="space-y-2">
-                <Label htmlFor="title">Document Title</Label>
-                <Input id="title" placeholder="Enter document title" data-testid="input-doc-title" />
+                <Label htmlFor="title">Document Title *</Label>
+                <Input 
+                  id="title" 
+                  placeholder="Enter document title" 
+                  value={docFormData.title}
+                  onChange={(e) => setDocFormData({ ...docFormData, title: e.target.value })}
+                  data-testid="input-doc-title" 
+                />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="category">Category</Label>
-                <Select defaultValue="pleading">
+                <Select 
+                  value={docFormData.category}
+                  onValueChange={(value) => setDocFormData({ ...docFormData, category: value })}
+                >
                   <SelectTrigger data-testid="select-doc-category">
                     <SelectValue placeholder="Select category" />
                   </SelectTrigger>
@@ -132,15 +197,20 @@ export default function DocumentsPage() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="case">Related Case</Label>
-                <Select>
+                <Label htmlFor="case">Related Case *</Label>
+                <Select
+                  value={docFormData.caseId}
+                  onValueChange={(value) => setDocFormData({ ...docFormData, caseId: value })}
+                >
                   <SelectTrigger data-testid="select-doc-case">
                     <SelectValue placeholder="Select case" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="1">BC-2024-0145 - HBL vs Muhammad Aslam</SelectItem>
-                    <SelectItem value="2">HC-2024-0089 - MCB vs Allied Industries</SelectItem>
-                    <SelectItem value="3">BC-2024-0167 - UBL vs Karachi Traders</SelectItem>
+                    {cases.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.caseNumber} - {c.title}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -161,7 +231,12 @@ export default function DocumentsPage() {
               <Button variant="outline" onClick={() => setIsUploadOpen(false)}>
                 Cancel
               </Button>
-              <Button onClick={() => setIsUploadOpen(false)} data-testid="button-confirm-upload">
+              <Button 
+                onClick={handleUpload} 
+                disabled={createDocMutation.isPending}
+                data-testid="button-confirm-upload"
+              >
+                {createDocMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                 Upload
               </Button>
             </DialogFooter>
@@ -282,7 +357,7 @@ export default function DocumentsPage() {
       )}
 
       <div className="text-sm text-muted-foreground">
-        Showing {filteredDocuments.length} of {mockDocuments.length} documents
+        Showing {filteredDocuments.length} of {documents.length} documents
       </div>
     </div>
   );
