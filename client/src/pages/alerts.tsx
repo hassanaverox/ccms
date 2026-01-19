@@ -22,10 +22,13 @@ import {
   X, 
   Clock,
   Filter,
-  CheckCheck
+  CheckCheck,
+  Loader2
 } from "lucide-react";
 import { formatDateTime, formatDate, getDaysUntil, cn } from "@/lib/utils";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { AlertWithDetails } from "@shared/schema";
 
 const alertTypeIcons = {
@@ -44,10 +47,72 @@ export default function AlertsPage() {
   const [filter, setFilter] = useState<"all" | "unread" | "read">("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [selectedAlerts, setSelectedAlerts] = useState<string[]>([]);
+  const [, navigate] = useLocation();
+  const { toast } = useToast();
 
   const { data: alerts = [], isLoading } = useQuery<AlertWithDetails[]>({
     queryKey: ["/api/alerts"],
   });
+
+  const markReadMutation = useMutation({
+    mutationFn: async (alertIds: string[]) => {
+      const promises = alertIds.map(id => 
+        apiRequest("PATCH", `/api/alerts/${id}`, { isRead: true })
+      );
+      return Promise.all(promises);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/alerts"] });
+      setSelectedAlerts([]);
+      toast({
+        title: "Alerts marked as read",
+        description: "Selected alerts have been marked as read.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to mark alerts as read.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const dismissMutation = useMutation({
+    mutationFn: async (alertIds: string[]) => {
+      const promises = alertIds.map(id => 
+        apiRequest("PATCH", `/api/alerts/${id}`, { isDismissed: true })
+      );
+      return Promise.all(promises);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/alerts"] });
+      setSelectedAlerts([]);
+      toast({
+        title: "Alerts dismissed",
+        description: "Selected alerts have been dismissed.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to dismiss alerts.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleMarkRead = () => {
+    if (selectedAlerts.length > 0) {
+      markReadMutation.mutate(selectedAlerts);
+    }
+  };
+
+  const handleDismiss = () => {
+    if (selectedAlerts.length > 0) {
+      dismissMutation.mutate(selectedAlerts);
+    }
+  };
 
   const filteredAlerts = alerts.filter((alert) => {
     if (alert.isDismissed) return false;
@@ -160,12 +225,32 @@ export default function AlertsPage() {
             <div className="flex items-center gap-2">
               {selectedAlerts.length > 0 && (
                 <>
-                  <Button variant="outline" size="sm" data-testid="button-mark-read">
-                    <Check className="h-4 w-4 mr-1" />
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={handleMarkRead}
+                    disabled={markReadMutation.isPending}
+                    data-testid="button-mark-read"
+                  >
+                    {markReadMutation.isPending ? (
+                      <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                    ) : (
+                      <Check className="h-4 w-4 mr-1" />
+                    )}
                     Mark Read
                   </Button>
-                  <Button variant="outline" size="sm" data-testid="button-dismiss">
-                    <X className="h-4 w-4 mr-1" />
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={handleDismiss}
+                    disabled={dismissMutation.isPending}
+                    data-testid="button-dismiss"
+                  >
+                    {dismissMutation.isPending ? (
+                      <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                    ) : (
+                      <X className="h-4 w-4 mr-1" />
+                    )}
                     Dismiss
                   </Button>
                 </>

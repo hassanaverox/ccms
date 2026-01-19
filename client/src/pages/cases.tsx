@@ -269,14 +269,18 @@ export default function CasesPage() {
                               Edit Case
                             </DropdownMenuItem>
                           </Link>
-                          <DropdownMenuItem>
-                            <FileText className="h-4 w-4 mr-2" />
-                            Documents
-                          </DropdownMenuItem>
-                          <DropdownMenuItem>
-                            <Calendar className="h-4 w-4 mr-2" />
-                            Schedule Hearing
-                          </DropdownMenuItem>
+                          <Link href={`/cases/${caseItem.id}?tab=documents`}>
+                            <DropdownMenuItem>
+                              <FileText className="h-4 w-4 mr-2" />
+                              Documents
+                            </DropdownMenuItem>
+                          </Link>
+                          <Link href={`/cases/${caseItem.id}?tab=hearings`}>
+                            <DropdownMenuItem>
+                              <Calendar className="h-4 w-4 mr-2" />
+                              Hearings
+                            </DropdownMenuItem>
+                          </Link>
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>

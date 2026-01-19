@@ -16,7 +16,7 @@ import {
   Clock
 } from "lucide-react";
 import { formatPKR, formatDate, getDaysUntil } from "@/lib/utils";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import type { DashboardMetrics, HearingWithCase, CaseWithDetails } from "@shared/schema";
 import { 
   BarChart, 
@@ -54,6 +54,7 @@ const emptyMetrics: DashboardMetrics = {
 };
 
 export default function Dashboard() {
+  const [, navigate] = useLocation();
   const { data: metrics, isLoading } = useQuery<DashboardMetrics>({
     queryKey: ["/api/dashboard/metrics"],
   });
@@ -247,7 +248,7 @@ export default function Dashboard() {
                 key={hearing.id} 
                 hearing={hearing} 
                 compact 
-                onViewCase={() => {}}
+                onViewCase={() => navigate(`/cases/${hearing.caseId}`)}
               />
             ))}
           </CardContent>

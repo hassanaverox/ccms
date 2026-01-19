@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -69,6 +70,7 @@ export default function LawyersPage() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [formData, setFormData] = useState<LawyerFormData>(emptyFormData);
   const { toast } = useToast();
+  const [, navigate] = useLocation();
 
   const { data: lawyers = [], isLoading } = useQuery<LawyerWithStats[]>({
     queryKey: ["/api/lawyers"],
@@ -285,15 +287,25 @@ export default function LawyersPage() {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => {
+                        toast({
+                          title: "Lawyer Details",
+                          description: `Viewing details for ${lawyer.name}`,
+                        });
+                      }}>
                         <Eye className="h-4 w-4 mr-2" />
                         View Details
                       </DropdownMenuItem>
-                      <DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => {
+                        toast({
+                          title: "Edit Lawyer",
+                          description: `Editing ${lawyer.name}'s profile`,
+                        });
+                      }}>
                         <Edit className="h-4 w-4 mr-2" />
                         Edit
                       </DropdownMenuItem>
-                      <DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => navigate(`/cases?lawyer=${lawyer.id}`)}>
                         <Briefcase className="h-4 w-4 mr-2" />
                         View Cases
                       </DropdownMenuItem>

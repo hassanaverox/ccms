@@ -17,11 +17,12 @@ import { ChevronLeft, ChevronRight, Plus, CalendarDays, List } from "lucide-reac
 import { format, addMonths, subMonths, isSameDay, startOfMonth, endOfMonth, eachDayOfInterval, isToday } from "date-fns";
 import { cn, formatDate, getDaysUntil } from "@/lib/utils";
 import type { HearingWithCase } from "@shared/schema";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 
 export default function CalendarPage() {
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
+  const [, navigate] = useLocation();
   const [viewMode, setViewMode] = useState<"calendar" | "list">("calendar");
 
   const { data: hearings = [], isLoading } = useQuery<HearingWithCase[]>({
@@ -258,9 +259,7 @@ export default function CalendarPage() {
                 <HearingCard
                   key={hearing.id}
                   hearing={hearing}
-                  onViewCase={() => {}}
-                  onEdit={() => {}}
-                  onAddNotes={() => {}}
+                  onViewCase={() => navigate(`/cases/${hearing.caseId}`)}
                 />
               ))
             }

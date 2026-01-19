@@ -333,9 +333,18 @@ export default function DocumentsPage() {
             <DocumentCard
               key={doc.id}
               document={doc}
-              onView={() => {}}
-              onDownload={() => {}}
-              onDelete={() => {}}
+              onView={() => {
+                toast({
+                  title: "View Document",
+                  description: `Opening ${doc.title}...`,
+                });
+              }}
+              onDownload={() => {
+                toast({
+                  title: "Download Started",
+                  description: `Downloading ${doc.fileName}...`,
+                });
+              }}
             />
           ))}
         </div>
@@ -346,9 +355,18 @@ export default function DocumentsPage() {
               <div key={doc.id} className="p-4" data-testid={`doc-list-item-${doc.id}`}>
                 <DocumentCard
                   document={doc}
-                  onView={() => {}}
-                  onDownload={() => {}}
-                  onDelete={() => {}}
+                  onView={() => {
+                    toast({
+                      title: "View Document",
+                      description: `Opening ${doc.title}...`,
+                    });
+                  }}
+                  onDownload={() => {
+                    toast({
+                      title: "Download Started",
+                      description: `Downloading ${doc.fileName}...`,
+                    });
+                  }}
                 />
               </div>
             ))}
