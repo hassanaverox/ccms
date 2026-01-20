@@ -78,11 +78,9 @@ export async function registerRoutes(
       const tenantId = await getDefaultTenantId();
       
       // Convert date strings to Date objects before validation
-      const body = {
-        ...req.body,
-        ...(req.body.filingDate ? { filingDate: new Date(req.body.filingDate) } : {}),
-        ...(req.body.nextHearingDate ? { nextHearingDate: new Date(req.body.nextHearingDate) } : {}),
-      };
+      const body: Record<string, any> = { ...req.body };
+      if (body.filingDate) body.filingDate = new Date(body.filingDate);
+      if (body.nextHearingDate) body.nextHearingDate = new Date(body.nextHearingDate);
       
       // Validate with Zod schema
       const validation = insertCaseSchema.omit({ id: true, tenantId: true, createdAt: true, updatedAt: true }).safeParse(body);
@@ -90,12 +88,10 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
       }
 
-      const caseData = {
+      const newCase = await storage.createCase({
         ...validation.data,
         tenantId,
-      };
-
-      const newCase = await storage.createCase(caseData);
+      } as any);
       res.status(201).json(newCase);
     } catch (error) {
       console.error("Error creating case:", error);
@@ -106,16 +102,14 @@ export async function registerRoutes(
   app.patch("/api/cases/:id", async (req, res) => {
     try {
       // Convert date strings to Date objects before validation
-      const body = {
-        ...req.body,
-        ...(req.body.filingDate ? { filingDate: new Date(req.body.filingDate) } : {}),
-        ...(req.body.nextHearingDate ? { nextHearingDate: new Date(req.body.nextHearingDate) } : {}),
-      };
+      const body: Record<string, any> = { ...req.body };
+      if (body.filingDate) body.filingDate = new Date(body.filingDate);
+      if (body.nextHearingDate) body.nextHearingDate = new Date(body.nextHearingDate);
       const validation = insertCaseSchema.partial().safeParse(body);
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
       }
-      const updated = await storage.updateCase(req.params.id, validation.data);
+      const updated = await storage.updateCase(req.params.id, validation.data as any);
       if (!updated) {
         return res.status(404).json({ error: "Case not found" });
       }
@@ -152,14 +146,15 @@ export async function registerRoutes(
 
   app.post("/api/cases/:id/parties", async (req, res) => {
     try {
-      const validation = insertCasePartySchema.omit({ id: true, caseId: true }).safeParse(req.body);
+      const body: Record<string, any> = { ...req.body };
+      const validation = insertCasePartySchema.omit({ id: true, caseId: true }).safeParse(body);
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
       }
       const party = await storage.createCaseParty({
         ...validation.data,
         caseId: req.params.id,
-      });
+      } as any);
       res.status(201).json(party);
     } catch (error) {
       console.error("Error creating case party:", error);
@@ -180,14 +175,15 @@ export async function registerRoutes(
 
   app.post("/api/cases/:id/notes", async (req, res) => {
     try {
-      const validation = insertCaseNoteSchema.omit({ id: true, caseId: true, createdAt: true }).safeParse(req.body);
+      const body: Record<string, any> = { ...req.body };
+      const validation = insertCaseNoteSchema.omit({ id: true, caseId: true, createdAt: true }).safeParse(body);
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
       }
       const note = await storage.createCaseNote({
         ...validation.data,
         caseId: req.params.id,
-      });
+      } as any);
       res.status(201).json(note);
     } catch (error) {
       console.error("Error creating case note:", error);
@@ -220,15 +216,13 @@ export async function registerRoutes(
   app.post("/api/hearings", async (req, res) => {
     try {
       // Convert hearingDate string to Date object for validation
-      const body = {
-        ...req.body,
-        hearingDate: req.body.hearingDate ? new Date(req.body.hearingDate) : undefined,
-      };
+      const body: Record<string, any> = { ...req.body };
+      if (body.hearingDate) body.hearingDate = new Date(body.hearingDate);
       const validation = insertHearingSchema.omit({ id: true, createdAt: true }).safeParse(body);
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
       }
-      const hearing = await storage.createHearing(validation.data);
+      const hearing = await storage.createHearing(validation.data as any);
       res.status(201).json(hearing);
     } catch (error) {
       console.error("Error creating hearing:", error);
@@ -239,15 +233,13 @@ export async function registerRoutes(
   app.patch("/api/hearings/:id", async (req, res) => {
     try {
       // Convert hearingDate string to Date object if provided
-      const body = {
-        ...req.body,
-        ...(req.body.hearingDate ? { hearingDate: new Date(req.body.hearingDate) } : {}),
-      };
+      const body: Record<string, any> = { ...req.body };
+      if (body.hearingDate) body.hearingDate = new Date(body.hearingDate);
       const validation = insertHearingSchema.partial().safeParse(body);
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
       }
-      const updated = await storage.updateHearing(req.params.id, validation.data);
+      const updated = await storage.updateHearing(req.params.id, validation.data as any);
       if (!updated) {
         return res.status(404).json({ error: "Hearing not found" });
       }
@@ -282,11 +274,12 @@ export async function registerRoutes(
 
   app.post("/api/documents", async (req, res) => {
     try {
-      const validation = insertDocumentSchema.omit({ id: true, uploadedAt: true }).safeParse(req.body);
+      const body: Record<string, any> = { ...req.body };
+      const validation = insertDocumentSchema.omit({ id: true, uploadedAt: true }).safeParse(body);
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
       }
-      const document = await storage.createDocument(validation.data);
+      const document = await storage.createDocument(validation.data as any);
       res.status(201).json(document);
     } catch (error) {
       console.error("Error creating document:", error);
@@ -335,14 +328,15 @@ export async function registerRoutes(
   app.post("/api/lawyers", async (req, res) => {
     try {
       const tenantId = await getDefaultTenantId();
-      const validation = insertLawyerSchema.omit({ id: true, tenantId: true }).safeParse(req.body);
+      const body: Record<string, any> = { ...req.body };
+      const validation = insertLawyerSchema.omit({ id: true, tenantId: true }).safeParse(body);
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
       }
       const lawyer = await storage.createLawyer({
         ...validation.data,
         tenantId,
-      });
+      } as any);
       res.status(201).json(lawyer);
     } catch (error) {
       console.error("Error creating lawyer:", error);
@@ -352,11 +346,12 @@ export async function registerRoutes(
 
   app.patch("/api/lawyers/:id", async (req, res) => {
     try {
-      const validation = insertLawyerSchema.partial().safeParse(req.body);
+      const body: Record<string, any> = { ...req.body };
+      const validation = insertLawyerSchema.partial().safeParse(body);
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
       }
-      const updated = await storage.updateLawyer(req.params.id, validation.data);
+      const updated = await storage.updateLawyer(req.params.id, validation.data as any);
       if (!updated) {
         return res.status(404).json({ error: "Lawyer not found" });
       }
@@ -383,10 +378,8 @@ export async function registerRoutes(
     try {
       const tenantId = await getDefaultTenantId();
       // Convert alertDate string to Date object before validation
-      const body = {
-        ...req.body,
-        ...(req.body.alertDate ? { alertDate: new Date(req.body.alertDate) } : {}),
-      };
+      const body: Record<string, any> = { ...req.body };
+      if (body.alertDate) body.alertDate = new Date(body.alertDate);
       const validation = insertAlertSchema.omit({ id: true, tenantId: true, createdAt: true }).safeParse(body);
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
@@ -394,7 +387,7 @@ export async function registerRoutes(
       const alert = await storage.createAlert({
         ...validation.data,
         tenantId,
-      });
+      } as any);
       res.status(201).json(alert);
     } catch (error) {
       console.error("Error creating alert:", error);
@@ -405,15 +398,13 @@ export async function registerRoutes(
   app.patch("/api/alerts/:id", async (req, res) => {
     try {
       // Convert alertDate string to Date object if provided
-      const body = {
-        ...req.body,
-        ...(req.body.alertDate ? { alertDate: new Date(req.body.alertDate) } : {}),
-      };
+      const body: Record<string, any> = { ...req.body };
+      if (body.alertDate) body.alertDate = new Date(body.alertDate);
       const validation = insertAlertSchema.partial().safeParse(body);
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
       }
-      const updated = await storage.updateAlert(req.params.id, validation.data);
+      const updated = await storage.updateAlert(req.params.id, validation.data as any);
       if (!updated) {
         return res.status(404).json({ error: "Alert not found" });
       }
