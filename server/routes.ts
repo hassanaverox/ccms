@@ -107,6 +107,18 @@ export async function registerRoutes(
         tenantId,
         courtId,
       } as any);
+
+      // Auto-create a hearing if nextHearingDate is provided
+      if (body.nextHearingDate) {
+        await storage.createHearing({
+          caseId: newCase.id,
+          hearingDate: body.nextHearingDate,
+          purpose: "Initial Hearing",
+          judgeName: body.judgeName || "",
+          isCompleted: false,
+        } as any);
+      }
+
       res.status(201).json(newCase);
     } catch (error) {
       console.error("Error creating case:", error);
@@ -141,6 +153,24 @@ export async function registerRoutes(
       if (!updated) {
         return res.status(404).json({ error: "Case not found" });
       }
+
+      // Auto-create a hearing if nextHearingDate is provided and no future hearings exist
+      if (body.nextHearingDate) {
+        const existingHearings = await storage.getHearingsByCase(req.params.id);
+        const hasFutureHearing = existingHearings.some(h => 
+          !h.isCompleted && new Date(h.hearingDate) >= new Date()
+        );
+        if (!hasFutureHearing) {
+          await storage.createHearing({
+            caseId: req.params.id,
+            hearingDate: body.nextHearingDate,
+            purpose: "Scheduled Hearing",
+            judgeName: body.judgeName || updated.judgeName || "",
+            isCompleted: false,
+          } as any);
+        }
+      }
+
       res.json(updated);
     } catch (error) {
       console.error("Error updating case:", error);
