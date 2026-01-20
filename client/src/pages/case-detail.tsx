@@ -673,14 +673,14 @@ export default function CaseDetailPage() {
                     document={doc}
                     onView={() => {
                       toast({
-                        title: "View Document",
-                        description: `Opening ${doc.title}...`,
+                        title: "Document Preview",
+                        description: `"${doc.title}" - Document preview requires file upload integration. This is demo data.`,
                       });
                     }}
                     onDownload={() => {
                       toast({
-                        title: "Download Started",
-                        description: `Downloading ${doc.fileName}...`,
+                        title: "Download",
+                        description: `"${doc.fileName}" - Download requires file storage integration. This is demo data.`,
                       });
                     }}
                     onDelete={() => setDeleteDocumentId(doc.id)}
