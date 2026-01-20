@@ -131,4 +131,5 @@ The application runs on port 5000. Use `npm run dev` to start.
 ## User Preferences
 - Pakistani date format: DD/MM/YYYY
 - Currency: PKR with comma separators
-- Courts: Banking Courts, High Courts (LHC, SHC, IHC, PHC, BHC), Supreme Court
+- Courts: Banking Courts, High Courts (LHC, SHC, IHC, PHC, BHC), Supreme Court, Civil Courts
+- Court city: Free text entry (not restricted to predefined list)

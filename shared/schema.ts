@@ -4,7 +4,7 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
 // Enums as TypeScript types for frontend usage
-export const courtTiers = ["banking_court", "high_court", "supreme_court"] as const;
+export const courtTiers = ["banking_court", "high_court", "supreme_court", "civil_court"] as const;
 export const caseStatuses = ["filed", "in_progress", "adjourned", "reserved", "decided", "appeal", "closed"] as const;
 export const litigationStatuses = ["active", "settled", "dismissed", "withdrawn", "decreed"] as const;
 export const caseTypes = ["recovery", "mortgage", "guarantee", "injunction", "writ", "appeal", "revision", "execution"] as const;

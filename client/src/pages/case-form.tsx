@@ -316,6 +316,7 @@ export default function CaseFormPage() {
                           <SelectItem value="banking_court">Banking Court</SelectItem>
                           <SelectItem value="high_court">High Court</SelectItem>
                           <SelectItem value="supreme_court">Supreme Court</SelectItem>
+                          <SelectItem value="civil_court">Civil Court</SelectItem>
                         </SelectContent>
                       </Select>
                       <FormMessage />
@@ -329,20 +330,13 @@ export default function CaseFormPage() {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Court City *</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
-                        <FormControl>
-                          <SelectTrigger data-testid="select-court-city">
-                            <SelectValue placeholder="Select city" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {pakistaniCities.map((city) => (
-                            <SelectItem key={city} value={city}>
-                              {city}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <FormControl>
+                        <Input 
+                          placeholder="e.g., Karachi, Lahore, Islamabad" 
+                          {...field} 
+                          data-testid="input-court-city"
+                        />
+                      </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}

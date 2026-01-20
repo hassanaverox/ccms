@@ -60,6 +60,7 @@ export function getCourtTierLabel(tier: string): string {
     banking_court: "Banking Court",
     high_court: "High Court",
     supreme_court: "Supreme Court",
+    civil_court: "Civil Court",
   };
   return labels[tier] || tier;
 }
