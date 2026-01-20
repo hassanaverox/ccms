@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useParams, Link, useLocation } from "wouter";
@@ -30,7 +30,7 @@ import { ArrowLeft, CalendarIcon, Loader2 } from "lucide-react";
 import { format } from "date-fns";
 import { cn, formatPKR } from "@/lib/utils";
 import { caseStatuses, caseTypes, priorities, litigationStatuses, pakistaniCities, courtTiers } from "@shared/schema";
-import type { Lawyer } from "@shared/schema";
+import type { Lawyer, CaseWithDetails } from "@shared/schema";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 
@@ -83,6 +83,33 @@ export default function CaseFormPage() {
     queryKey: ["/api/lawyers"],
   });
 
+  const { data: existingCase, isLoading: isCaseLoading } = useQuery<CaseWithDetails>({
+    queryKey: ["/api/cases", params.id],
+    enabled: isEditing,
+  });
+
+  useEffect(() => {
+    if (existingCase) {
+      form.reset({
+        caseNumber: existingCase.caseNumber || "",
+        title: existingCase.title || "",
+        caseType: existingCase.caseType || "recovery",
+        status: existingCase.status || "filed",
+        litigationStatus: existingCase.litigationStatus || "active",
+        priority: existingCase.priority || "medium",
+        courtTier: existingCase.court?.tier || "banking_court",
+        courtCity: existingCase.court?.city || "Karachi",
+        judgeName: existingCase.judgeName || "",
+        lawyerId: existingCase.lawyerId || "",
+        lawyerFee: existingCase.lawyerFee?.toString() || "",
+        claimAmount: existingCase.claimAmount?.toString() || "",
+        description: existingCase.description || "",
+        filingDate: existingCase.filingDate ? new Date(existingCase.filingDate) : undefined,
+        nextHearingDate: existingCase.nextHearingDate ? new Date(existingCase.nextHearingDate) : undefined,
+      });
+    }
+  }, [existingCase, form]);
+
   const createMutation = useMutation({
     mutationFn: async (data: CaseFormValues) => {
       return apiRequest("POST", "/api/cases", data);
@@ -104,9 +131,43 @@ export default function CaseFormPage() {
     },
   });
 
+  const updateMutation = useMutation({
+    mutationFn: async (data: CaseFormValues) => {
+      return apiRequest("PATCH", `/api/cases/${params.id}`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/cases"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/cases", params.id] });
+      toast({
+        title: "Case updated",
+        description: "The case has been successfully updated.",
+      });
+      setLocation("/cases");
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update case. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const onSubmit = (data: CaseFormValues) => {
-    createMutation.mutate(data);
+    if (isEditing) {
+      updateMutation.mutate(data);
+    } else {
+      createMutation.mutate(data);
+    }
   };
+
+  if (isEditing && isCaseLoading) {
+    return (
+      <div className="p-6 max-w-4xl mx-auto flex items-center justify-center min-h-[400px]">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 max-w-4xl mx-auto">
@@ -530,10 +591,10 @@ export default function CaseFormPage() {
             </Link>
             <Button 
               type="submit" 
-              disabled={createMutation.isPending}
+              disabled={createMutation.isPending || updateMutation.isPending}
               data-testid="button-submit-case"
             >
-              {createMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              {(createMutation.isPending || updateMutation.isPending) && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               {isEditing ? "Update Case" : "Create Case"}
             </Button>
           </div>
