@@ -36,6 +36,7 @@ export interface IStorage {
   getCourts(): Promise<Court[]>;
   getCourt(id: string): Promise<Court | undefined>;
   createCourt(court: InsertCourt): Promise<Court>;
+  findOrCreateCourt(tier: string, city: string): Promise<Court>;
 
   // Lawyers
   getLawyers(tenantId: string): Promise<Lawyer[]>;
@@ -500,6 +501,16 @@ export class MemStorage implements IStorage {
     const newCourt: Court = { ...court, id };
     this.courts.set(id, newCourt);
     return newCourt;
+  }
+
+  async findOrCreateCourt(tier: string, city: string): Promise<Court> {
+    const existingCourt = Array.from(this.courts.values()).find(
+      (c) => c.tier === tier && c.city === city
+    );
+    if (existingCourt) {
+      return existingCourt;
+    }
+    return this.createCourt({ tier, city } as InsertCourt);
   }
 
   // Lawyer methods

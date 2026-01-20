@@ -87,6 +87,15 @@ export async function registerRoutes(
       if (body.filingDate) body.filingDate = new Date(body.filingDate);
       if (body.nextHearingDate) body.nextHearingDate = new Date(body.nextHearingDate);
       
+      // Handle court creation/lookup from courtTier and courtCity
+      let courtId: string | undefined;
+      if (body.courtTier && body.courtCity) {
+        const court = await storage.findOrCreateCourt(body.courtTier, body.courtCity);
+        courtId = court.id;
+      }
+      delete body.courtTier;
+      delete body.courtCity;
+      
       // Validate with Zod schema
       const validation = insertCaseSchema.omit({ id: true, tenantId: true, createdAt: true, updatedAt: true }).safeParse(body);
       if (!validation.success) {
@@ -96,6 +105,7 @@ export async function registerRoutes(
       const newCase = await storage.createCase({
         ...validation.data,
         tenantId,
+        courtId,
       } as any);
       res.status(201).json(newCase);
     } catch (error) {
@@ -110,11 +120,24 @@ export async function registerRoutes(
       const body: Record<string, any> = { ...req.body };
       if (body.filingDate) body.filingDate = new Date(body.filingDate);
       if (body.nextHearingDate) body.nextHearingDate = new Date(body.nextHearingDate);
+      
+      // Handle court creation/lookup from courtTier and courtCity
+      let courtId: string | undefined;
+      if (body.courtTier && body.courtCity) {
+        const court = await storage.findOrCreateCourt(body.courtTier, body.courtCity);
+        courtId = court.id;
+      }
+      delete body.courtTier;
+      delete body.courtCity;
+      
       const validation = insertCaseSchema.partial().safeParse(body);
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
       }
-      const updated = await storage.updateCase(req.params.id, validation.data as any);
+      const updated = await storage.updateCase(req.params.id, { 
+        ...validation.data, 
+        ...(courtId && { courtId }) 
+      } as any);
       if (!updated) {
         return res.status(404).json({ error: "Case not found" });
       }
