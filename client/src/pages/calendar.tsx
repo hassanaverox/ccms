@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -13,20 +13,65 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { ChevronLeft, ChevronRight, Plus, CalendarDays, List } from "lucide-react";
 import { format, addMonths, subMonths, isSameDay, startOfMonth, endOfMonth, eachDayOfInterval, isToday } from "date-fns";
 import { cn, formatDate, getDaysUntil } from "@/lib/utils";
-import type { HearingWithCase } from "@shared/schema";
+import type { HearingWithCase, Case } from "@shared/schema";
 import { Link, useLocation } from "wouter";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 
 export default function CalendarPage() {
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
   const [, navigate] = useLocation();
   const [viewMode, setViewMode] = useState<"calendar" | "list">("calendar");
+  const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false);
+  const { toast } = useToast();
 
   const { data: hearings = [], isLoading } = useQuery<HearingWithCase[]>({
     queryKey: ["/api/hearings"],
+  });
+
+  const { data: cases = [] } = useQuery<Case[]>({
+    queryKey: ["/api/cases"],
+  });
+
+  const createHearingMutation = useMutation({
+    mutationFn: async (data: {
+      caseId: string;
+      hearingDate: string;
+      purpose: string;
+      judgeName: string;
+      notes?: string;
+    }) => {
+      return apiRequest("POST", "/api/hearings", data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/hearings"] });
+      setScheduleDialogOpen(false);
+      toast({
+        title: "Hearing Scheduled",
+        description: "The hearing has been added to the calendar.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to schedule hearing. Please try again.",
+        variant: "destructive",
+      });
+    },
   });
 
   const selectedDateHearings = selectedDate
@@ -46,6 +91,33 @@ export default function CalendarPage() {
     start: startOfMonth(currentMonth),
     end: endOfMonth(currentMonth),
   });
+
+  const handleScheduleHearing = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    const caseId = formData.get("caseId") as string;
+    const hearingDate = formData.get("hearingDate") as string;
+    const purpose = formData.get("purpose") as string;
+    const judgeName = formData.get("judgeName") as string;
+    const notes = formData.get("notes") as string;
+
+    if (!caseId || !hearingDate || !purpose) {
+      toast({
+        title: "Missing Fields",
+        description: "Please fill in all required fields.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    createHearingMutation.mutate({
+      caseId,
+      hearingDate,
+      purpose,
+      judgeName: judgeName || "",
+      notes: notes || undefined,
+    });
+  };
 
   if (isLoading) {
     return <CalendarSkeleton />;
@@ -79,7 +151,10 @@ export default function CalendarPage() {
               <List className="h-4 w-4" />
             </Button>
           </div>
-          <Button data-testid="button-schedule-hearing">
+          <Button 
+            onClick={() => setScheduleDialogOpen(true)}
+            data-testid="button-schedule-hearing"
+          >
             <Plus className="h-4 w-4 mr-2" />
             Schedule Hearing
           </Button>
@@ -197,7 +272,7 @@ export default function CalendarPage() {
                       key={hearing.id} 
                       hearing={hearing} 
                       compact
-                      onViewCase={() => {}}
+                      onViewCase={() => navigate(`/cases/${hearing.caseId}`)}
                     />
                   ))
                 )}
@@ -266,6 +341,99 @@ export default function CalendarPage() {
           </CardContent>
         </Card>
       )}
+
+      <Dialog open={scheduleDialogOpen} onOpenChange={setScheduleDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Schedule New Hearing</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleScheduleHearing} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="caseId">Case *</Label>
+              <Select name="caseId" required>
+                <SelectTrigger data-testid="select-case">
+                  <SelectValue placeholder="Select a case" />
+                </SelectTrigger>
+                <SelectContent>
+                  {cases.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.caseNumber} - {c.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="hearingDate">Hearing Date *</Label>
+              <Input
+                type="date"
+                name="hearingDate"
+                required
+                defaultValue={selectedDate ? format(selectedDate, "yyyy-MM-dd") : ""}
+                data-testid="input-hearing-date"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="purpose">Purpose *</Label>
+              <Select name="purpose" required>
+                <SelectTrigger data-testid="select-purpose">
+                  <SelectValue placeholder="Select purpose" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Initial Hearing">Initial Hearing</SelectItem>
+                  <SelectItem value="Arguments">Arguments</SelectItem>
+                  <SelectItem value="Evidence">Evidence</SelectItem>
+                  <SelectItem value="Witness Examination">Witness Examination</SelectItem>
+                  <SelectItem value="Final Arguments">Final Arguments</SelectItem>
+                  <SelectItem value="Judgment">Judgment</SelectItem>
+                  <SelectItem value="Order">Order</SelectItem>
+                  <SelectItem value="Miscellaneous">Miscellaneous</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="judgeName">Judge Name</Label>
+              <Input
+                type="text"
+                name="judgeName"
+                placeholder="e.g., Justice Ahmed Khan"
+                data-testid="input-judge-name"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="notes">Notes</Label>
+              <Textarea
+                name="notes"
+                placeholder="Additional notes about this hearing..."
+                rows={3}
+                data-testid="input-notes"
+              />
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setScheduleDialogOpen(false)}
+                data-testid="button-cancel"
+              >
+                Cancel
+              </Button>
+              <Button 
+                type="submit" 
+                disabled={createHearingMutation.isPending}
+                data-testid="button-submit-hearing"
+              >
+                {createHearingMutation.isPending ? "Scheduling..." : "Schedule Hearing"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
