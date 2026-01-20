@@ -10,6 +10,11 @@ import type {
   Document, InsertDocument,
   CaseNote, InsertCaseNote,
   Alert, InsertAlert,
+  Collateral, InsertCollateral,
+  CaseExpense, InsertCaseExpense,
+  FeeMilestone, InsertFeeMilestone,
+  Recovery, InsertRecovery,
+  CaseStageHistory, InsertCaseStageHistory,
   CaseWithDetails,
   HearingWithCase,
   AlertWithDetails,
@@ -71,6 +76,34 @@ export interface IStorage {
   createAlert(alert: InsertAlert): Promise<Alert>;
   updateAlert(id: string, data: Partial<InsertAlert>): Promise<Alert | undefined>;
 
+  // Collaterals
+  getCollateralsByCase(caseId: string): Promise<Collateral[]>;
+  createCollateral(collateral: InsertCollateral): Promise<Collateral>;
+  updateCollateral(id: string, data: Partial<InsertCollateral>): Promise<Collateral | undefined>;
+  deleteCollateral(id: string): Promise<boolean>;
+
+  // Case Expenses
+  getExpensesByCase(caseId: string): Promise<CaseExpense[]>;
+  createExpense(expense: InsertCaseExpense): Promise<CaseExpense>;
+  updateExpense(id: string, data: Partial<InsertCaseExpense>): Promise<CaseExpense | undefined>;
+  deleteExpense(id: string): Promise<boolean>;
+
+  // Fee Milestones
+  getMilestonesByCase(caseId: string): Promise<FeeMilestone[]>;
+  createMilestone(milestone: InsertFeeMilestone): Promise<FeeMilestone>;
+  updateMilestone(id: string, data: Partial<InsertFeeMilestone>): Promise<FeeMilestone | undefined>;
+  deleteMilestone(id: string): Promise<boolean>;
+
+  // Recoveries
+  getRecoveriesByCase(caseId: string): Promise<Recovery[]>;
+  createRecovery(recovery: InsertRecovery): Promise<Recovery>;
+  updateRecovery(id: string, data: Partial<InsertRecovery>): Promise<Recovery | undefined>;
+  deleteRecovery(id: string): Promise<boolean>;
+
+  // Case Stage History
+  getStageHistoryByCase(caseId: string): Promise<CaseStageHistory[]>;
+  createStageHistory(stageHistory: InsertCaseStageHistory): Promise<CaseStageHistory>;
+
   // Dashboard
   getDashboardMetrics(tenantId: string): Promise<DashboardMetrics>;
 }
@@ -86,6 +119,11 @@ export class MemStorage implements IStorage {
   private documents: Map<string, Document>;
   private caseNotes: Map<string, CaseNote>;
   private alerts: Map<string, Alert>;
+  private collaterals: Map<string, Collateral>;
+  private caseExpenses: Map<string, CaseExpense>;
+  private feeMilestones: Map<string, FeeMilestone>;
+  private recoveries: Map<string, Recovery>;
+  private caseStageHistory: Map<string, CaseStageHistory>;
 
   constructor() {
     this.users = new Map();
@@ -98,6 +136,11 @@ export class MemStorage implements IStorage {
     this.documents = new Map();
     this.caseNotes = new Map();
     this.alerts = new Map();
+    this.collaterals = new Map();
+    this.caseExpenses = new Map();
+    this.feeMilestones = new Map();
+    this.recoveries = new Map();
+    this.caseStageHistory = new Map();
 
     this.seedData();
   }
@@ -343,6 +386,72 @@ export class MemStorage implements IStorage {
       const id = randomUUID();
       this.alerts.set(id, { ...a, id, createdAt: new Date() });
     });
+
+    // Seed Collaterals for first two cases
+    const collateralData: InsertCollateral[] = [
+      { caseId: caseIds[0], type: "immovable_property", description: "Commercial Plot in DHA Phase 5, Karachi", estimatedValue: "25000000", currentValue: "28000000", valuationDate: new Date("2024-01-10"), location: "Plot 45-C, Commercial Area, DHA Phase 5, Karachi" },
+      { caseId: caseIds[0], type: "vehicle", description: "Toyota Land Cruiser 2022 Model", estimatedValue: "18000000", currentValue: "16500000", valuationDate: new Date("2024-06-15"), registrationNo: "KHI-6789" },
+      { caseId: caseIds[1], type: "immovable_property", description: "Industrial Unit at Sundar Industrial Estate", estimatedValue: "75000000", currentValue: "80000000", valuationDate: new Date("2024-02-20"), location: "Unit 12, Block B, Sundar Industrial Estate, Lahore" },
+      { caseId: caseIds[1], type: "machinery", description: "Textile Manufacturing Machinery", estimatedValue: "35000000", currentValue: "30000000", valuationDate: new Date("2024-03-15") },
+      { caseId: caseIds[3], type: "government_securities", description: "Pakistan Investment Bonds", estimatedValue: "100000000", currentValue: "105000000", valuationDate: new Date("2024-05-01") },
+    ];
+    collateralData.forEach((col) => {
+      const id = randomUUID();
+      this.collaterals.set(id, { ...col, id, createdAt: new Date() });
+    });
+
+    // Seed Case Expenses
+    const expenseData: InsertCaseExpense[] = [
+      { caseId: caseIds[0], category: "court_fee", description: "Plaint filing court fee", amount: "75000", expenseDate: new Date("2024-01-15"), paidBy: "Bank", receiptNumber: "CF-2024-1234" },
+      { caseId: caseIds[0], category: "lawyer_fee", description: "Retainer fee - Q1 2024", amount: "100000", expenseDate: new Date("2024-01-20"), paidBy: "Bank" },
+      { caseId: caseIds[0], category: "process_service", description: "Service of summons", amount: "5000", expenseDate: new Date("2024-02-01"), paidBy: "Bank" },
+      { caseId: caseIds[1], category: "court_fee", description: "High Court filing fee", amount: "150000", expenseDate: new Date("2024-02-20"), paidBy: "Bank", receiptNumber: "HC-2024-5678" },
+      { caseId: caseIds[1], category: "valuation_report", description: "Property valuation by approved surveyor", amount: "50000", expenseDate: new Date("2024-03-10"), paidBy: "Bank" },
+      { caseId: caseIds[3], category: "lawyer_fee", description: "Supreme Court counsel retainer", amount: "500000", expenseDate: new Date("2023-06-20"), paidBy: "Bank" },
+    ];
+    expenseData.forEach((exp) => {
+      const id = randomUUID();
+      this.caseExpenses.set(id, { ...exp, id, createdAt: new Date() });
+    });
+
+    // Seed Fee Milestones
+    const milestoneData: InsertFeeMilestone[] = [
+      { caseId: caseIds[0], milestoneType: "case_filing", description: "Case filing and initial pleadings", amount: "100000", dueDate: new Date("2024-01-15"), isPaid: true, paidDate: new Date("2024-01-20") },
+      { caseId: caseIds[0], milestoneType: "interim_relief", description: "Interim injunction application", amount: "75000", dueDate: new Date("2024-02-15"), isPaid: true, paidDate: new Date("2024-02-18") },
+      { caseId: caseIds[0], milestoneType: "evidence", description: "Evidence stage completion", amount: "150000", dueDate: new Date("2024-06-01"), isPaid: false },
+      { caseId: caseIds[1], milestoneType: "case_filing", description: "High Court case filing", amount: "200000", dueDate: new Date("2024-02-20"), isPaid: true, paidDate: new Date("2024-02-22") },
+      { caseId: caseIds[1], milestoneType: "arguments", description: "Final arguments stage", amount: "200000", dueDate: new Date("2024-08-01"), isPaid: true, paidDate: new Date("2024-08-05") },
+    ];
+    milestoneData.forEach((m) => {
+      const id = randomUUID();
+      this.feeMilestones.set(id, { ...m, id, createdAt: new Date() });
+    });
+
+    // Seed Recoveries
+    const recoveryData: InsertRecovery[] = [
+      { caseId: caseIds[4], amount: "12500000", recoveryDate: new Date("2024-10-15"), recoveryType: "Partial decree execution", source: "Defendant bank account", receiptReference: "REC-2024-001" },
+      { caseId: caseIds[4], amount: "5000000", recoveryDate: new Date("2024-11-20"), recoveryType: "Attachment sale proceeds", source: "Sale of movable assets", receiptReference: "REC-2024-002" },
+      { caseId: caseIds[3], amount: "50000000", recoveryDate: new Date("2024-08-15"), recoveryType: "Interim recovery order", source: "Federal government allocation", receiptReference: "REC-2024-003" },
+    ];
+    recoveryData.forEach((r) => {
+      const id = randomUUID();
+      this.recoveries.set(id, { ...r, id, createdAt: new Date() });
+    });
+
+    // Seed Stage History
+    const stageHistoryData: InsertCaseStageHistory[] = [
+      { caseId: caseIds[0], stage: "filing", enteredAt: new Date("2024-01-15"), notes: "Case filed with Banking Court Karachi" },
+      { caseId: caseIds[0], stage: "notice_issuance", enteredAt: new Date("2024-01-25"), notes: "Summons issued to defendant" },
+      { caseId: caseIds[0], stage: "appearance", enteredAt: new Date("2024-02-15"), notes: "Defendant appeared and engaged counsel" },
+      { caseId: caseIds[0], stage: "written_statement", enteredAt: new Date("2024-03-01"), notes: "Written statement filed by defendant" },
+      { caseId: caseIds[1], stage: "filing", enteredAt: new Date("2024-02-20"), notes: "Mortgage enforcement suit filed" },
+      { caseId: caseIds[1], stage: "admission_denial", enteredAt: new Date("2024-04-15"), notes: "Framing of issues completed" },
+      { caseId: caseIds[1], stage: "evidence", enteredAt: new Date("2024-06-01"), notes: "Evidence recording commenced" },
+    ];
+    stageHistoryData.forEach((sh) => {
+      const id = randomUUID();
+      this.caseStageHistory.set(id, { ...sh, id });
+    });
   }
 
   // User methods
@@ -436,6 +545,13 @@ export class MemStorage implements IStorage {
     const hearings = await this.getHearingsByCase(caseItem.id);
     const documents = await this.getDocumentsByCase(caseItem.id);
     const notes = await this.getCaseNotes(caseItem.id);
+    const collaterals = await this.getCollateralsByCase(caseItem.id);
+    const expenses = await this.getExpensesByCase(caseItem.id);
+    const feeMilestones = await this.getMilestonesByCase(caseItem.id);
+    const recoveries = await this.getRecoveriesByCase(caseItem.id);
+    const stageHistory = await this.getStageHistoryByCase(caseItem.id);
+    const parentCase = caseItem.parentCaseId ? this.cases.get(caseItem.parentCaseId) : undefined;
+    const connectedCases = Array.from(this.cases.values()).filter(c => c.parentCaseId === caseItem.id);
 
     return {
       ...caseItem,
@@ -445,6 +561,13 @@ export class MemStorage implements IStorage {
       hearings,
       documents,
       notes,
+      collaterals,
+      expenses,
+      feeMilestones,
+      recoveries,
+      stageHistory,
+      parentCase,
+      connectedCases,
     };
   }
 
@@ -644,6 +767,126 @@ export class MemStorage implements IStorage {
       recentCases,
       upcomingHearings: upcomingThisWeek.slice(0, 5),
     };
+  }
+
+  // Collateral methods
+  async getCollateralsByCase(caseId: string): Promise<Collateral[]> {
+    return Array.from(this.collaterals.values()).filter((c) => c.caseId === caseId);
+  }
+
+  async createCollateral(collateral: InsertCollateral): Promise<Collateral> {
+    const id = randomUUID();
+    const newCollateral: Collateral = { ...collateral, id, createdAt: new Date() };
+    this.collaterals.set(id, newCollateral);
+    return newCollateral;
+  }
+
+  async updateCollateral(id: string, data: Partial<InsertCollateral>): Promise<Collateral | undefined> {
+    const collateral = this.collaterals.get(id);
+    if (!collateral) return undefined;
+    const updated = { ...collateral, ...data };
+    this.collaterals.set(id, updated);
+    return updated;
+  }
+
+  async deleteCollateral(id: string): Promise<boolean> {
+    return this.collaterals.delete(id);
+  }
+
+  // Case Expense methods
+  async getExpensesByCase(caseId: string): Promise<CaseExpense[]> {
+    return Array.from(this.caseExpenses.values())
+      .filter((e) => e.caseId === caseId)
+      .sort((a, b) => new Date(b.expenseDate).getTime() - new Date(a.expenseDate).getTime());
+  }
+
+  async createExpense(expense: InsertCaseExpense): Promise<CaseExpense> {
+    const id = randomUUID();
+    const newExpense: CaseExpense = { ...expense, id, createdAt: new Date() };
+    this.caseExpenses.set(id, newExpense);
+    return newExpense;
+  }
+
+  async updateExpense(id: string, data: Partial<InsertCaseExpense>): Promise<CaseExpense | undefined> {
+    const expense = this.caseExpenses.get(id);
+    if (!expense) return undefined;
+    const updated = { ...expense, ...data };
+    this.caseExpenses.set(id, updated);
+    return updated;
+  }
+
+  async deleteExpense(id: string): Promise<boolean> {
+    return this.caseExpenses.delete(id);
+  }
+
+  // Fee Milestone methods
+  async getMilestonesByCase(caseId: string): Promise<FeeMilestone[]> {
+    return Array.from(this.feeMilestones.values())
+      .filter((m) => m.caseId === caseId)
+      .sort((a, b) => {
+        const dateA = a.dueDate ? new Date(a.dueDate).getTime() : 0;
+        const dateB = b.dueDate ? new Date(b.dueDate).getTime() : 0;
+        return dateA - dateB;
+      });
+  }
+
+  async createMilestone(milestone: InsertFeeMilestone): Promise<FeeMilestone> {
+    const id = randomUUID();
+    const newMilestone: FeeMilestone = { ...milestone, id, createdAt: new Date() };
+    this.feeMilestones.set(id, newMilestone);
+    return newMilestone;
+  }
+
+  async updateMilestone(id: string, data: Partial<InsertFeeMilestone>): Promise<FeeMilestone | undefined> {
+    const milestone = this.feeMilestones.get(id);
+    if (!milestone) return undefined;
+    const updated = { ...milestone, ...data };
+    this.feeMilestones.set(id, updated);
+    return updated;
+  }
+
+  async deleteMilestone(id: string): Promise<boolean> {
+    return this.feeMilestones.delete(id);
+  }
+
+  // Recovery methods
+  async getRecoveriesByCase(caseId: string): Promise<Recovery[]> {
+    return Array.from(this.recoveries.values())
+      .filter((r) => r.caseId === caseId)
+      .sort((a, b) => new Date(b.recoveryDate).getTime() - new Date(a.recoveryDate).getTime());
+  }
+
+  async createRecovery(recovery: InsertRecovery): Promise<Recovery> {
+    const id = randomUUID();
+    const newRecovery: Recovery = { ...recovery, id, createdAt: new Date() };
+    this.recoveries.set(id, newRecovery);
+    return newRecovery;
+  }
+
+  async updateRecovery(id: string, data: Partial<InsertRecovery>): Promise<Recovery | undefined> {
+    const rec = this.recoveries.get(id);
+    if (!rec) return undefined;
+    const updated = { ...rec, ...data };
+    this.recoveries.set(id, updated);
+    return updated;
+  }
+
+  async deleteRecovery(id: string): Promise<boolean> {
+    return this.recoveries.delete(id);
+  }
+
+  // Case Stage History methods
+  async getStageHistoryByCase(caseId: string): Promise<CaseStageHistory[]> {
+    return Array.from(this.caseStageHistory.values())
+      .filter((s) => s.caseId === caseId)
+      .sort((a, b) => new Date(b.changedAt!).getTime() - new Date(a.changedAt!).getTime());
+  }
+
+  async createStageHistory(stageHistory: InsertCaseStageHistory): Promise<CaseStageHistory> {
+    const id = randomUUID();
+    const newStageHistory: CaseStageHistory = { ...stageHistory, id, changedAt: new Date() };
+    this.caseStageHistory.set(id, newStageHistory);
+    return newStageHistory;
   }
 }
 

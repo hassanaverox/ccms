@@ -395,10 +395,11 @@ export default function CaseDetailPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
           <Tabs defaultValue="overview">
-            <TabsList className="w-full justify-start">
+            <TabsList className="w-full justify-start flex-wrap gap-1">
               <TabsTrigger value="overview" data-testid="tab-overview">Overview</TabsTrigger>
               <TabsTrigger value="hearings" data-testid="tab-hearings">Hearings</TabsTrigger>
               <TabsTrigger value="documents" data-testid="tab-documents">Documents</TabsTrigger>
+              <TabsTrigger value="collateral" data-testid="tab-collateral">Collateral</TabsTrigger>
               <TabsTrigger value="financials" data-testid="tab-financials">Financials</TabsTrigger>
               <TabsTrigger value="history" data-testid="tab-history">History</TabsTrigger>
             </TabsList>
@@ -688,23 +689,92 @@ export default function CaseDetailPage() {
               </div>
             </TabsContent>
 
-            <TabsContent value="financials" className="mt-4 space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <TabsContent value="collateral" className="mt-4 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-semibold">Securities & Collateral</h3>
+                <Button size="sm" variant="outline" data-testid="button-add-collateral">
+                  <Plus className="h-4 w-4 mr-1" />
+                  Add Collateral
+                </Button>
+              </div>
+              {currentCase.collaterals && currentCase.collaterals.length > 0 ? (
+                <div className="space-y-3">
+                  {currentCase.collaterals.map((collateral) => (
+                    <Card key={collateral.id} data-testid={`collateral-${collateral.id}`}>
+                      <CardContent className="p-4">
+                        <div className="flex items-start justify-between">
+                          <div>
+                            <p className="font-medium">{collateral.description}</p>
+                            <Badge variant="outline" className="mt-1">
+                              {collateral.type?.split("_").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ")}
+                            </Badge>
+                          </div>
+                          <div className="text-right">
+                            <p className="font-semibold text-primary">{formatPKR(collateral.currentValue || collateral.estimatedValue)}</p>
+                            {collateral.valuationDate && (
+                              <p className="text-xs text-muted-foreground">
+                                Valued: {formatDate(collateral.valuationDate)}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        {collateral.location && (
+                          <p className="text-sm text-muted-foreground mt-2 flex items-center gap-1">
+                            <MapPin className="h-3 w-3" />
+                            {collateral.location}
+                          </p>
+                        )}
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              ) : (
                 <Card>
-                  <CardHeader>
-                    <CardTitle className="text-lg flex items-center gap-2">
-                      <Banknote className="h-5 w-5" />
-                      Claim Amount
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-3xl font-semibold">{formatPKR(currentCase.claimAmount)}</p>
-                    <p className="text-sm text-muted-foreground mt-1">
-                      Principal amount claimed in suit
-                    </p>
+                  <CardContent className="p-8 text-center">
+                    <p className="text-muted-foreground">No collateral records yet</p>
+                    <p className="text-sm text-muted-foreground mt-1">Add securities and collateral associated with this case</p>
                   </CardContent>
                 </Card>
+              )}
+            </TabsContent>
 
+            <TabsContent value="financials" className="mt-4 space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm text-muted-foreground">Claim Amount</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-2xl font-semibold">{formatPKR(currentCase.claimAmount)}</p>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm text-muted-foreground">Outstanding Principal</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-2xl font-semibold">{formatPKR(currentCase.outstandingPrincipal || currentCase.claimAmount)}</p>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm text-muted-foreground">Accrued Markup</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-2xl font-semibold">{formatPKR(currentCase.accruedMarkup || "0")}</p>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm text-muted-foreground">Recovered</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-2xl font-semibold text-green-600">{formatPKR(currentCase.recoveredAmount || "0")}</p>
+                  </CardContent>
+                </Card>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <Card>
                   <CardHeader>
                     <CardTitle className="text-lg flex items-center gap-2">
@@ -731,7 +801,97 @@ export default function CaseDetailPage() {
                     </div>
                   </CardContent>
                 </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-lg flex items-center gap-2">
+                      <Banknote className="h-5 w-5" />
+                      Litigation Budget
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-3xl font-semibold">{formatPKR(currentCase.litigationBudget || "0")}</p>
+                    <div className="mt-2">
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-muted-foreground">Spent</span>
+                        <span>{formatPKR(currentCase.totalExpenses || "0")}</span>
+                      </div>
+                      {parseFloat(currentCase.litigationBudget as string || "0") > 0 && (
+                        <>
+                          <div className="h-2 bg-muted rounded-full mt-2 overflow-hidden">
+                            <div 
+                              className="h-full bg-orange-500 rounded-full transition-all"
+                              style={{ width: `${Math.min(100, (parseFloat(currentCase.totalExpenses as string || "0") / parseFloat(currentCase.litigationBudget as string || "1")) * 100)}%` }}
+                            />
+                          </div>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            {((parseFloat(currentCase.totalExpenses as string || "0") / parseFloat(currentCase.litigationBudget as string || "1")) * 100).toFixed(0)}% utilized
+                          </p>
+                        </>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
               </div>
+
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between">
+                  <CardTitle className="text-lg">Expenses</CardTitle>
+                  <Button size="sm" variant="outline" data-testid="button-add-expense">
+                    <Plus className="h-4 w-4 mr-1" />
+                    Add Expense
+                  </Button>
+                </CardHeader>
+                <CardContent>
+                  {currentCase.expenses && currentCase.expenses.length > 0 ? (
+                    <div className="space-y-2">
+                      {currentCase.expenses.map((expense) => (
+                        <div key={expense.id} className="flex items-center justify-between p-3 rounded-md bg-muted/50" data-testid={`expense-${expense.id}`}>
+                          <div>
+                            <p className="font-medium">{expense.description}</p>
+                            <div className="flex items-center gap-2 mt-1">
+                              <Badge variant="outline" className="text-xs">
+                                {expense.category?.split("_").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ")}
+                              </Badge>
+                              <span className="text-xs text-muted-foreground">{formatDate(expense.expenseDate)}</span>
+                            </div>
+                          </div>
+                          <p className="font-semibold">{formatPKR(expense.amount)}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-center text-muted-foreground py-4">No expenses recorded yet</p>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between">
+                  <CardTitle className="text-lg">Recoveries</CardTitle>
+                  <Button size="sm" variant="outline" data-testid="button-add-recovery">
+                    <Plus className="h-4 w-4 mr-1" />
+                    Add Recovery
+                  </Button>
+                </CardHeader>
+                <CardContent>
+                  {currentCase.recoveries && currentCase.recoveries.length > 0 ? (
+                    <div className="space-y-2">
+                      {currentCase.recoveries.map((recovery) => (
+                        <div key={recovery.id} className="flex items-center justify-between p-3 rounded-md bg-green-50 dark:bg-green-950/20" data-testid={`recovery-${recovery.id}`}>
+                          <div>
+                            <p className="font-medium">{recovery.recoveryType}</p>
+                            <p className="text-xs text-muted-foreground">{formatDate(recovery.recoveryDate)}</p>
+                          </div>
+                          <p className="font-semibold text-green-600">+{formatPKR(recovery.amount)}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-center text-muted-foreground py-4">No recoveries recorded yet</p>
+                  )}
+                </CardContent>
+              </Card>
             </TabsContent>
 
             <TabsContent value="history" className="mt-4">

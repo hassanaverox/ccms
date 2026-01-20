@@ -16,6 +16,32 @@ export const pakistaniCities = [
   "Multan", "Peshawar", "Quetta", "Hyderabad", "Sialkot"
 ] as const;
 
+// Enhanced enums for claim tracking
+export const facilityTypes = [
+  "running_finance", "term_loan", "lc", "lg", "overdraft", 
+  "credit_card", "auto_loan", "housing_finance", "agriculture", "sme"
+] as const;
+export const collateralTypes = [
+  "property", "vehicle", "machinery", "inventory", "shares", 
+  "fdr", "lien", "hypothecation", "pledge", "personal_guarantee"
+] as const;
+export const caseStages = [
+  "pre_litigation", "notice_issued", "filed", "service", "written_statement",
+  "evidence", "arguments", "reserved", "judgment", "decree_execution", "recovery", "closed"
+] as const;
+export const hearingStatuses = [
+  "scheduled", "completed", "adjourned", "adjourned_sine_die", 
+  "dismissed_non_prosecution", "decided", "cancelled"
+] as const;
+export const expenseCategories = [
+  "court_fee", "lawyer_fee", "process_fee", "stamp_duty", "valuation",
+  "travel", "documentation", "witness", "miscellaneous"
+] as const;
+export const milestoneTypes = [
+  "retainer", "filing", "service", "evidence", "arguments", 
+  "judgment", "execution", "recovery", "final_settlement"
+] as const;
+
 export type CourtTier = typeof courtTiers[number];
 export type CaseStatus = typeof caseStatuses[number];
 export type LitigationStatus = typeof litigationStatuses[number];
@@ -24,6 +50,12 @@ export type PartyRole = typeof partyRoles[number];
 export type DocumentCategory = typeof documentCategories[number];
 export type Priority = typeof priorities[number];
 export type PakistaniCity = typeof pakistaniCities[number];
+export type FacilityType = typeof facilityTypes[number];
+export type CollateralType = typeof collateralTypes[number];
+export type CaseStage = typeof caseStages[number];
+export type HearingStatus = typeof hearingStatuses[number];
+export type ExpenseCategory = typeof expenseCategories[number];
+export type MilestoneType = typeof milestoneTypes[number];
 
 // Tenants (Banks)
 export const tenants = pgTable("tenants", {
@@ -91,13 +123,13 @@ export const insertLawyerSchema = createInsertSchema(lawyers).omit({ id: true })
 export type InsertLawyer = z.infer<typeof insertLawyerSchema>;
 export type Lawyer = typeof lawyers.$inferSelect;
 
-// Cases
+// Cases - Enhanced with claim tracking, workflow stages, and financial fields
 export const cases = pgTable("cases", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   tenantId: varchar("tenant_id").references(() => tenants.id).notNull(),
   caseNumber: text("case_number").notNull(),
   title: text("title").notNull(),
-  caseType: text("case_type").notNull(), // recovery, mortgage, etc.
+  caseType: text("case_type").notNull(),
   status: text("status").notNull().default("filed"),
   litigationStatus: text("litigation_status").notNull().default("active"),
   priority: text("priority").default("medium"),
@@ -110,6 +142,24 @@ export const cases = pgTable("cases", {
   filingDate: timestamp("filing_date"),
   nextHearingDate: timestamp("next_hearing_date"),
   description: text("description"),
+  // Enhanced claim tracking fields
+  facilityType: text("facility_type"),
+  sanctionedAmount: decimal("sanctioned_amount", { precision: 15, scale: 2 }),
+  outstandingPrincipal: decimal("outstanding_principal", { precision: 15, scale: 2 }),
+  accruedMarkup: decimal("accrued_markup", { precision: 15, scale: 2 }),
+  totalOutstanding: decimal("total_outstanding", { precision: 15, scale: 2 }),
+  accountNumber: text("account_number"),
+  branchName: text("branch_name"),
+  limitationDate: timestamp("limitation_date"),
+  parentCaseId: varchar("parent_case_id"),
+  // Workflow stage tracking
+  currentStage: text("current_stage").default("filed"),
+  stageUpdatedAt: timestamp("stage_updated_at"),
+  stageNotes: text("stage_notes"),
+  // Financial tracking
+  litigationBudget: decimal("litigation_budget", { precision: 15, scale: 2 }).default("0"),
+  totalExpenses: decimal("total_expenses", { precision: 15, scale: 2 }).default("0"),
+  recoveredAmount: decimal("recovered_amount", { precision: 15, scale: 2 }).default("0"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -133,7 +183,7 @@ export const insertCasePartySchema = createInsertSchema(caseParties).omit({ id: 
 export type InsertCaseParty = z.infer<typeof insertCasePartySchema>;
 export type CaseParty = typeof caseParties.$inferSelect;
 
-// Hearings
+// Hearings - Enhanced with hearing status workflow
 export const hearings = pgTable("hearings", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   caseId: varchar("case_id").references(() => cases.id).notNull(),
@@ -145,6 +195,10 @@ export const hearings = pgTable("hearings", {
   notes: text("notes"),
   isCompleted: boolean("is_completed").default(false),
   reminderSent: boolean("reminder_sent").default(false),
+  hearingStatus: text("hearing_status").default("scheduled"),
+  nextHearingDate: timestamp("next_hearing_date"),
+  adjournmentReason: text("adjournment_reason"),
+  attendees: text("attendees"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -204,6 +258,98 @@ export const insertAlertSchema = createInsertSchema(alerts).omit({ id: true, cre
 export type InsertAlert = z.infer<typeof insertAlertSchema>;
 export type Alert = typeof alerts.$inferSelect;
 
+// Collateral/Securities
+export const collaterals = pgTable("collaterals", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  caseId: varchar("case_id").references(() => cases.id).notNull(),
+  type: text("type").notNull(),
+  description: text("description").notNull(),
+  estimatedValue: decimal("estimated_value", { precision: 15, scale: 2 }),
+  currentValue: decimal("current_value", { precision: 15, scale: 2 }),
+  valuationDate: timestamp("valuation_date"),
+  location: text("location"),
+  documentReference: text("document_reference"),
+  status: text("status").default("active"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertCollateralSchema = createInsertSchema(collaterals).omit({ id: true, createdAt: true });
+export type InsertCollateral = z.infer<typeof insertCollateralSchema>;
+export type Collateral = typeof collaterals.$inferSelect;
+
+// Case Expenses (Litigation Costs)
+export const caseExpenses = pgTable("case_expenses", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  caseId: varchar("case_id").references(() => cases.id).notNull(),
+  category: text("category").notNull(),
+  description: text("description").notNull(),
+  amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
+  expenseDate: timestamp("expense_date").notNull(),
+  paidTo: text("paid_to"),
+  receiptNumber: text("receipt_number"),
+  isReimbursable: boolean("is_reimbursable").default(false),
+  isApproved: boolean("is_approved").default(true),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertCaseExpenseSchema = createInsertSchema(caseExpenses).omit({ id: true, createdAt: true });
+export type InsertCaseExpense = z.infer<typeof insertCaseExpenseSchema>;
+export type CaseExpense = typeof caseExpenses.$inferSelect;
+
+// Fee Milestones
+export const feeMilestones = pgTable("fee_milestones", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  caseId: varchar("case_id").references(() => cases.id).notNull(),
+  milestoneType: text("milestone_type").notNull(),
+  description: text("description").notNull(),
+  amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
+  dueDate: timestamp("due_date"),
+  paidDate: timestamp("paid_date"),
+  isPaid: boolean("is_paid").default(false),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertFeeMilestoneSchema = createInsertSchema(feeMilestones).omit({ id: true, createdAt: true });
+export type InsertFeeMilestone = z.infer<typeof insertFeeMilestoneSchema>;
+export type FeeMilestone = typeof feeMilestones.$inferSelect;
+
+// Recovery Tracking
+export const recoveries = pgTable("recoveries", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  caseId: varchar("case_id").references(() => cases.id).notNull(),
+  recoveryDate: timestamp("recovery_date").notNull(),
+  amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
+  recoveryType: text("recovery_type").notNull(),
+  source: text("source"),
+  referenceNumber: text("reference_number"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertRecoverySchema = createInsertSchema(recoveries).omit({ id: true, createdAt: true });
+export type InsertRecovery = z.infer<typeof insertRecoverySchema>;
+export type Recovery = typeof recoveries.$inferSelect;
+
+// Case Stage History (Workflow Tracking)
+export const caseStageHistory = pgTable("case_stage_history", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  caseId: varchar("case_id").references(() => cases.id).notNull(),
+  fromStage: text("from_stage"),
+  toStage: text("to_stage").notNull(),
+  changedAt: timestamp("changed_at").defaultNow(),
+  changedBy: varchar("changed_by").references(() => users.id),
+  notes: text("notes"),
+  slaTarget: timestamp("sla_target"),
+  slaMet: boolean("sla_met"),
+});
+
+export const insertCaseStageHistorySchema = createInsertSchema(caseStageHistory).omit({ id: true, changedAt: true });
+export type InsertCaseStageHistory = z.infer<typeof insertCaseStageHistorySchema>;
+export type CaseStageHistory = typeof caseStageHistory.$inferSelect;
+
 // Extended types for frontend with joined data
 export interface CaseWithDetails extends Case {
   court?: Court;
@@ -212,6 +358,13 @@ export interface CaseWithDetails extends Case {
   hearings?: Hearing[];
   documents?: Document[];
   notes?: CaseNote[];
+  collaterals?: Collateral[];
+  expenses?: CaseExpense[];
+  feeMilestones?: FeeMilestone[];
+  recoveries?: Recovery[];
+  stageHistory?: CaseStageHistory[];
+  parentCase?: Case;
+  connectedCases?: Case[];
 }
 
 export interface HearingWithCase extends Hearing {
