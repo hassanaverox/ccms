@@ -77,8 +77,15 @@ export async function registerRoutes(
     try {
       const tenantId = await getDefaultTenantId();
       
+      // Convert date strings to Date objects before validation
+      const body = {
+        ...req.body,
+        ...(req.body.filingDate ? { filingDate: new Date(req.body.filingDate) } : {}),
+        ...(req.body.nextHearingDate ? { nextHearingDate: new Date(req.body.nextHearingDate) } : {}),
+      };
+      
       // Validate with Zod schema
-      const validation = insertCaseSchema.omit({ id: true, tenantId: true, createdAt: true, updatedAt: true }).safeParse(req.body);
+      const validation = insertCaseSchema.omit({ id: true, tenantId: true, createdAt: true, updatedAt: true }).safeParse(body);
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
       }
@@ -86,8 +93,6 @@ export async function registerRoutes(
       const caseData = {
         ...validation.data,
         tenantId,
-        filingDate: validation.data.filingDate ? new Date(validation.data.filingDate) : undefined,
-        nextHearingDate: validation.data.nextHearingDate ? new Date(validation.data.nextHearingDate) : undefined,
       };
 
       const newCase = await storage.createCase(caseData);
@@ -100,7 +105,13 @@ export async function registerRoutes(
 
   app.patch("/api/cases/:id", async (req, res) => {
     try {
-      const validation = insertCaseSchema.partial().safeParse(req.body);
+      // Convert date strings to Date objects before validation
+      const body = {
+        ...req.body,
+        ...(req.body.filingDate ? { filingDate: new Date(req.body.filingDate) } : {}),
+        ...(req.body.nextHearingDate ? { nextHearingDate: new Date(req.body.nextHearingDate) } : {}),
+      };
+      const validation = insertCaseSchema.partial().safeParse(body);
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
       }
@@ -371,7 +382,12 @@ export async function registerRoutes(
   app.post("/api/alerts", async (req, res) => {
     try {
       const tenantId = await getDefaultTenantId();
-      const validation = insertAlertSchema.omit({ id: true, tenantId: true, createdAt: true }).safeParse(req.body);
+      // Convert alertDate string to Date object before validation
+      const body = {
+        ...req.body,
+        ...(req.body.alertDate ? { alertDate: new Date(req.body.alertDate) } : {}),
+      };
+      const validation = insertAlertSchema.omit({ id: true, tenantId: true, createdAt: true }).safeParse(body);
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
       }
@@ -388,7 +404,12 @@ export async function registerRoutes(
 
   app.patch("/api/alerts/:id", async (req, res) => {
     try {
-      const validation = insertAlertSchema.partial().safeParse(req.body);
+      // Convert alertDate string to Date object if provided
+      const body = {
+        ...req.body,
+        ...(req.body.alertDate ? { alertDate: new Date(req.body.alertDate) } : {}),
+      };
+      const validation = insertAlertSchema.partial().safeParse(body);
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
       }
