@@ -50,17 +50,36 @@ A comprehensive multi-tenant SaaS court case management system designed for Paki
 
 ## Features
 - **Multi-Tenancy**: Support for multiple bank organizations
-- **Case Management**: Full CRUD for litigation cases
-- **Hearing Tracking**: Calendar view with hearing schedules
+- **Case Management**: Full CRUD for litigation cases with enhanced claim tracking
+- **Collateral Tracking**: Track securities including property, vehicles, machinery, and government securities
+- **Financial Tracking**: Comprehensive expense management, fee milestones, budget tracking, and recovery monitoring
+- **Workflow Stages**: Case stage history with SLA tracking capability
+- **Hearing Tracking**: Calendar view with hearing schedules and status management
 - **Document Management**: Upload, categorize, and version documents
 - **Alert System**: Hearing reminders and deadline notifications
 - **Lawyer Management**: Track panel lawyers and fees
 - **Pakistani Context**: PKR currency, Pakistani courts, cities, and names
 
+## Enhanced Data Model (2026-01-20)
+### New Enums
+- `facilityTypeEnum`: term_loan, running_finance, overdraft, lc_import, lc_export, bank_guarantee, lease_finance, consumer_loan, agricultural_loan
+- `collateralTypeEnum`: immovable_property, movable_property, vehicle, machinery, inventory, receivables, cash_margin, bank_guarantee, government_securities, shares
+- `caseStageEnum`: filing, notice_issuance, appearance, written_statement, replication, admission_denial, evidence, arguments, reserved, judgment, decree, execution, appeal, closed
+- `hearingStatusEnum`: scheduled, adjourned, completed, cancelled
+- `expenseCategoryEnum`: court_fee, lawyer_fee, travel, process_service, valuation_report, publication, miscellaneous
+
+### New Tables
+- **collaterals**: Case securities with type, valuation, location tracking
+- **caseExpenses**: Litigation expense tracking by category
+- **feeMilestones**: Lawyer fee payment schedules
+- **recoveries**: Amount recovery tracking with source information
+- **caseStageHistory**: Workflow stage transitions with timestamps
+
 ## API Endpoints
+### Core Endpoints
 - `GET /api/dashboard/metrics` - Dashboard statistics
 - `GET /api/cases` - List all cases (with filtering)
-- `GET /api/cases/:id` - Get case details with parties, hearings, documents, notes
+- `GET /api/cases/:id` - Get case details with parties, hearings, documents, notes, collaterals, expenses, recoveries
 - `POST /api/cases` - Create new case
 - `PATCH /api/cases/:id` - Update case
 - `POST /api/cases/:id/notes` - Add note to case
@@ -73,6 +92,24 @@ A comprehensive multi-tenant SaaS court case management system designed for Paki
 - `GET /api/lawyers` - List panel lawyers
 - `POST /api/lawyers` - Add new lawyer
 - `GET /api/tenants` - List all tenants
+
+### Financial & Collateral Endpoints (New)
+- `GET /api/cases/:caseId/collaterals` - List case collaterals
+- `POST /api/cases/:caseId/collaterals` - Add collateral
+- `PATCH /api/collaterals/:id` - Update collateral
+- `DELETE /api/collaterals/:id` - Remove collateral
+- `GET /api/cases/:caseId/expenses` - List case expenses
+- `POST /api/cases/:caseId/expenses` - Add expense
+- `PATCH /api/expenses/:id` - Update expense
+- `DELETE /api/expenses/:id` - Remove expense
+- `GET /api/cases/:caseId/milestones` - List fee milestones
+- `POST /api/cases/:caseId/milestones` - Add milestone
+- `PATCH /api/milestones/:id` - Update milestone
+- `GET /api/cases/:caseId/recoveries` - List recoveries
+- `POST /api/cases/:caseId/recoveries` - Add recovery
+- `PATCH /api/recoveries/:id` - Update recovery
+- `GET /api/cases/:caseId/stage-history` - Get case stage history
+- `POST /api/cases/:caseId/stage-history` - Record stage transition
 
 ## CRUD Implementation
 All pages use TanStack Query for data fetching with useMutation for create/update operations:
