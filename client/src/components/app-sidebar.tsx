@@ -10,6 +10,7 @@ import {
   Scale,
   ChevronRight,
 } from "lucide-react";
+import averoxLogo from "@assets/averox_logo_origingal_file_1768895505113.png";
 import {
   Sidebar,
   SidebarContent,
@@ -58,14 +59,22 @@ export function AppSidebar({ tenants, currentTenant, onTenantChange }: AppSideba
       <SidebarHeader className="border-b border-sidebar-border">
         <div className={cn("p-2", isCollapsed && "p-1")}>
           {!isCollapsed && (
-            <div className="flex items-center gap-2 px-2 mb-3">
-              <div className="h-8 w-8 rounded-md bg-primary flex items-center justify-center">
-                <Scale className="h-4 w-4 text-primary-foreground" />
-              </div>
-              <div>
-                <h1 className="font-semibold text-sm">Averox Legal</h1>
-                <p className="text-xs text-muted-foreground">Court Management</p>
-              </div>
+            <div className="flex flex-col items-center gap-1 px-2 mb-3">
+              <img 
+                src={averoxLogo} 
+                alt="Averox" 
+                className="h-8 object-contain"
+              />
+              <p className="text-xs text-muted-foreground">Court Management</p>
+            </div>
+          )}
+          {isCollapsed && (
+            <div className="flex justify-center mb-2">
+              <img 
+                src={averoxLogo} 
+                alt="Averox" 
+                className="h-6 w-6 object-contain"
+              />
             </div>
           )}
           <TenantSwitcher
