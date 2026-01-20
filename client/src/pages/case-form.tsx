@@ -30,6 +30,7 @@ import { ArrowLeft, CalendarIcon, Loader2 } from "lucide-react";
 import { format } from "date-fns";
 import { cn, formatPKR } from "@/lib/utils";
 import { caseStatuses, caseTypes, priorities, litigationStatuses, pakistaniCities, courtTiers } from "@shared/schema";
+import type { Lawyer } from "@shared/schema";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 
@@ -43,7 +44,7 @@ const caseFormSchema = z.object({
   courtTier: z.string().min(1, "Court type is required"),
   courtCity: z.string().min(1, "Court city is required"),
   judgeName: z.string().optional(),
-  lawyerName: z.string().optional(),
+  lawyerId: z.string().optional(),
   lawyerFee: z.string().optional(),
   claimAmount: z.string().optional(),
   filingDate: z.date().optional(),
@@ -71,11 +72,15 @@ export default function CaseFormPage() {
       courtTier: "banking_court",
       courtCity: "Karachi",
       judgeName: "",
-      lawyerName: "",
+      lawyerId: "",
       lawyerFee: "",
       claimAmount: "",
       description: "",
     },
+  });
+
+  const { data: lawyers = [] } = useQuery<Lawyer[]>({
+    queryKey: ["/api/lawyers"],
   });
 
   const createMutation = useMutation({
@@ -488,17 +493,28 @@ export default function CaseFormPage() {
 
               <FormField
                 control={form.control}
-                name="lawyerName"
+                name="lawyerId"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Lawyer Name</FormLabel>
-                    <FormControl>
-                      <Input 
-                        placeholder="e.g., Adv. Zafar Ali Khan" 
-                        {...field} 
-                        data-testid="input-lawyer-name"
-                      />
-                    </FormControl>
+                    <FormLabel>Assigned Lawyer</FormLabel>
+                    <Select 
+                      onValueChange={(value) => field.onChange(value === "__none__" ? "" : value)} 
+                      value={field.value || "__none__"}
+                    >
+                      <FormControl>
+                        <SelectTrigger data-testid="select-lawyer">
+                          <SelectValue placeholder="Select a lawyer" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="__none__">None</SelectItem>
+                        {lawyers.map((lawyer) => (
+                          <SelectItem key={lawyer.id} value={lawyer.id}>
+                            {lawyer.name} - {lawyer.specialization}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                     <FormMessage />
                   </FormItem>
                 )}
