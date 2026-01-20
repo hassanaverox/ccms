@@ -105,6 +105,46 @@ export default function DocumentsPage() {
     },
   });
 
+  const deleteDocMutation = useMutation({
+    mutationFn: async (documentId: string) => {
+      return apiRequest("DELETE", `/api/documents/${documentId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/documents"] });
+      toast({
+        title: "Document deleted",
+        description: "The document has been successfully removed.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete document. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleViewDocument = (doc: Document) => {
+    toast({
+      title: "Document Preview",
+      description: "File storage integration required for viewing documents. This is a metadata record.",
+    });
+  };
+
+  const handleDownloadDocument = (doc: Document) => {
+    toast({
+      title: "Download",
+      description: "File storage integration required for downloads. This is a metadata record.",
+    });
+  };
+
+  const handleDeleteDocument = (doc: Document) => {
+    if (confirm(`Are you sure you want to delete "${doc.title}"?`)) {
+      deleteDocMutation.mutate(doc.id);
+    }
+  };
+
   const handleUpload = () => {
     if (!docFormData.title.trim()) {
       toast({
@@ -333,18 +373,9 @@ export default function DocumentsPage() {
             <DocumentCard
               key={doc.id}
               document={doc}
-              onView={() => {
-                toast({
-                  title: "View Document",
-                  description: `Opening ${doc.title}...`,
-                });
-              }}
-              onDownload={() => {
-                toast({
-                  title: "Download Started",
-                  description: `Downloading ${doc.fileName}...`,
-                });
-              }}
+              onView={() => handleViewDocument(doc)}
+              onDownload={() => handleDownloadDocument(doc)}
+              onDelete={() => handleDeleteDocument(doc)}
             />
           ))}
         </div>
@@ -355,18 +386,9 @@ export default function DocumentsPage() {
               <div key={doc.id} className="p-4" data-testid={`doc-list-item-${doc.id}`}>
                 <DocumentCard
                   document={doc}
-                  onView={() => {
-                    toast({
-                      title: "View Document",
-                      description: `Opening ${doc.title}...`,
-                    });
-                  }}
-                  onDownload={() => {
-                    toast({
-                      title: "Download Started",
-                      description: `Downloading ${doc.fileName}...`,
-                    });
-                  }}
+                  onView={() => handleViewDocument(doc)}
+                  onDownload={() => handleDownloadDocument(doc)}
+                  onDelete={() => handleDeleteDocument(doc)}
                 />
               </div>
             ))}
