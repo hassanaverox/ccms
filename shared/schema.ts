@@ -350,6 +350,23 @@ export const insertCaseStageHistorySchema = createInsertSchema(caseStageHistory)
 export type InsertCaseStageHistory = z.infer<typeof insertCaseStageHistorySchema>;
 export type CaseStageHistory = typeof caseStageHistory.$inferSelect;
 
+// Case Reassignment History (Lawyer Assignment Tracking)
+export const caseReassignments = pgTable("case_reassignments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  caseId: varchar("case_id").references(() => cases.id).notNull(),
+  fromLawyerId: varchar("from_lawyer_id").references(() => lawyers.id),
+  toLawyerId: varchar("to_lawyer_id").references(() => lawyers.id).notNull(),
+  reason: text("reason").notNull(),
+  effectiveDate: timestamp("effective_date").notNull(),
+  reassignedBy: varchar("reassigned_by").references(() => users.id),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertCaseReassignmentSchema = createInsertSchema(caseReassignments).omit({ id: true, createdAt: true });
+export type InsertCaseReassignment = z.infer<typeof insertCaseReassignmentSchema>;
+export type CaseReassignment = typeof caseReassignments.$inferSelect;
+
 // Extended types for frontend with joined data
 export interface CaseWithDetails extends Case {
   court?: Court;
@@ -363,8 +380,14 @@ export interface CaseWithDetails extends Case {
   feeMilestones?: FeeMilestone[];
   recoveries?: Recovery[];
   stageHistory?: CaseStageHistory[];
+  reassignmentHistory?: CaseReassignmentWithLawyers[];
   parentCase?: Case;
   connectedCases?: Case[];
+}
+
+export interface CaseReassignmentWithLawyers extends CaseReassignment {
+  fromLawyer?: Lawyer;
+  toLawyer?: Lawyer;
 }
 
 export interface HearingWithCase extends Hearing {

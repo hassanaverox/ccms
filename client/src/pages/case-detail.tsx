@@ -56,11 +56,13 @@ import {
   Plus,
   MoreVertical,
   Loader2,
+  UserPlus,
+  History,
 } from "lucide-react";
 import { formatPKR, formatDate, getCourtTierLabel, cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { CaseWithDetails } from "@shared/schema";
+import type { CaseWithDetails, Lawyer } from "@shared/schema";
 
 export default function CaseDetailPage() {
   const params = useParams<{ id: string }>();
@@ -93,10 +95,20 @@ export default function CaseDetailPage() {
   const [hearingNotesId, setHearingNotesId] = useState<string | null>(null);
   const [isHearingNotesDialogOpen, setIsHearingNotesDialogOpen] = useState(false);
   const [hearingNotesContent, setHearingNotesContent] = useState("");
+  const [isReassignDialogOpen, setIsReassignDialogOpen] = useState(false);
+  const [reassignForm, setReassignForm] = useState({
+    toLawyerId: "",
+    reason: "",
+    notes: "",
+  });
   const { toast } = useToast();
 
   const { data: caseData, isLoading, refetch } = useQuery<CaseWithDetails>({
     queryKey: ["/api/cases", params.id],
+  });
+
+  const { data: lawyers = [] } = useQuery<Lawyer[]>({
+    queryKey: ["/api/lawyers"],
   });
 
   const addNoteMutation = useMutation({
@@ -253,6 +265,43 @@ export default function CaseDetailPage() {
     },
   });
 
+  const reassignCaseMutation = useMutation({
+    mutationFn: async (data: { toLawyerId: string; reason: string; notes?: string }) => {
+      return apiRequest("POST", `/api/cases/${params.id}/reassign`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/cases", params.id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/cases"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/lawyers"] });
+      toast({
+        title: "Case reassigned",
+        description: "The case has been successfully reassigned to the new lawyer.",
+      });
+      setIsReassignDialogOpen(false);
+      setReassignForm({ toLawyerId: "", reason: "", notes: "" });
+      refetch();
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to reassign case. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleReassignCase = () => {
+    if (!reassignForm.toLawyerId || !reassignForm.reason.trim()) {
+      toast({
+        title: "Error",
+        description: "Please select a lawyer and provide a reason for reassignment.",
+        variant: "destructive",
+      });
+      return;
+    }
+    reassignCaseMutation.mutate(reassignForm);
+  };
+
   const handleAddNote = () => {
     if (!noteContent.trim()) {
       toast({
@@ -378,13 +427,17 @@ export default function CaseDetailPage() {
           </div>
           <h1 className="text-2xl font-semibold mt-1">{currentCase.title}</h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <Link href={`/cases/${params.id}/edit`}>
             <Button variant="outline" data-testid="button-edit-case">
               <Edit className="h-4 w-4 mr-2" />
               Edit
             </Button>
           </Link>
+          <Button variant="outline" onClick={() => setIsReassignDialogOpen(true)} data-testid="button-reassign-case">
+            <UserPlus className="h-4 w-4 mr-2" />
+            Reassign
+          </Button>
           <Button data-testid="button-schedule-hearing">
             <Calendar className="h-4 w-4 mr-2" />
             Schedule Hearing
@@ -1160,6 +1213,95 @@ export default function CaseDetailPage() {
             >
               {updateHearingNotesMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Save Notes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Case Reassignment Dialog */}
+      <Dialog open={isReassignDialogOpen} onOpenChange={setIsReassignDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reassign Case</DialogTitle>
+            <DialogDescription>
+              Transfer this case to a different lawyer. The current assignment and reason will be recorded in the case history.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            {currentCase?.lawyer && (
+              <div className="p-3 bg-muted rounded-md">
+                <p className="text-sm text-muted-foreground">Currently assigned to:</p>
+                <p className="font-medium">{currentCase.lawyer.name}</p>
+                {currentCase.lawyer.firm && (
+                  <p className="text-sm text-muted-foreground">{currentCase.lawyer.firm}</p>
+                )}
+              </div>
+            )}
+            <div className="space-y-2">
+              <Label htmlFor="reassign-lawyer">Assign to New Lawyer *</Label>
+              <Select
+                value={reassignForm.toLawyerId}
+                onValueChange={(value) => setReassignForm({ ...reassignForm, toLawyerId: value })}
+              >
+                <SelectTrigger data-testid="select-reassign-lawyer">
+                  <SelectValue placeholder="Select a lawyer" />
+                </SelectTrigger>
+                <SelectContent>
+                  {lawyers
+                    .filter((l) => l.id !== currentCase?.lawyerId)
+                    .map((lawyer) => (
+                      <SelectItem key={lawyer.id} value={lawyer.id}>
+                        {lawyer.name} {lawyer.firm ? `(${lawyer.firm})` : ""}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="reassign-reason">Reason for Reassignment *</Label>
+              <Select
+                value={reassignForm.reason}
+                onValueChange={(value) => setReassignForm({ ...reassignForm, reason: value })}
+              >
+                <SelectTrigger data-testid="select-reassign-reason">
+                  <SelectValue placeholder="Select reason" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="workload_balancing">Workload Balancing</SelectItem>
+                  <SelectItem value="specialization">Specialization Required</SelectItem>
+                  <SelectItem value="conflict_of_interest">Conflict of Interest</SelectItem>
+                  <SelectItem value="lawyer_unavailable">Lawyer Unavailable</SelectItem>
+                  <SelectItem value="client_request">Client Request</SelectItem>
+                  <SelectItem value="performance_issue">Performance Issue</SelectItem>
+                  <SelectItem value="case_escalation">Case Escalation</SelectItem>
+                  <SelectItem value="geographic_convenience">Geographic Convenience</SelectItem>
+                  <SelectItem value="other">Other</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="reassign-notes">Additional Notes</Label>
+              <Textarea
+                id="reassign-notes"
+                placeholder="Enter any additional details about this reassignment..."
+                value={reassignForm.notes}
+                onChange={(e) => setReassignForm({ ...reassignForm, notes: e.target.value })}
+                className="min-h-[80px]"
+                data-testid="input-reassign-notes"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsReassignDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleReassignCase}
+              disabled={reassignCaseMutation.isPending}
+              data-testid="button-confirm-reassign"
+            >
+              {reassignCaseMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Reassign Case
             </Button>
           </DialogFooter>
         </DialogContent>

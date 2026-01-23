@@ -74,6 +74,7 @@ A comprehensive multi-tenant SaaS court case management system designed for Paki
 - **feeMilestones**: Lawyer fee payment schedules
 - **recoveries**: Amount recovery tracking with source information
 - **caseStageHistory**: Workflow stage transitions with timestamps
+- **caseReassignments**: Lawyer assignment history with reason tracking (2026-01-23)
 
 ## API Endpoints
 ### Core Endpoints
@@ -110,6 +111,22 @@ A comprehensive multi-tenant SaaS court case management system designed for Paki
 - `PATCH /api/recoveries/:id` - Update recovery
 - `GET /api/cases/:caseId/stage-history` - Get case stage history
 - `POST /api/cases/:caseId/stage-history` - Record stage transition
+
+### Case Reassignment Endpoints (2026-01-23)
+- `GET /api/cases/:caseId/reassignments` - Get case reassignment history
+- `POST /api/cases/:caseId/reassign` - Reassign case to new lawyer with reason
+
+## Enhanced Features (2026-01-23)
+### Case Reassignment
+- Reassign cases to different lawyers with mandatory reason selection
+- Available reasons: Workload Balancing, Specialization Required, Conflict of Interest, Lawyer Unavailable, Client Request, Performance Issue, Case Escalation, Geographic Convenience, Other
+- Full reassignment history tracked and displayed in case details
+
+### Enhanced Case Search & Filtering
+- Search by case number, title, judge name, lawyer name, account number
+- Filter by: Status, Case Type, Court Type, Assigned Lawyer, City, Priority
+- Dynamic city filter based on existing case data
+- Active filter count badge and clear all filters option
 
 ## CRUD Implementation
 All pages use TanStack Query for data fetching with useMutation for create/update operations:

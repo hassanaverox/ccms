@@ -6,7 +6,7 @@ import {
   insertCaseSchema, insertHearingSchema, insertDocumentSchema, insertLawyerSchema, 
   insertCaseNoteSchema, insertAlertSchema, insertCasePartySchema,
   insertCollateralSchema, insertCaseExpenseSchema, insertFeeMilestoneSchema,
-  insertRecoverySchema, insertCaseStageHistorySchema
+  insertRecoverySchema, insertCaseStageHistorySchema, insertCaseReassignmentSchema
 } from "@shared/schema";
 
 export async function registerRoutes(
@@ -246,6 +246,42 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error creating case note:", error);
       res.status(500).json({ error: "Failed to create case note" });
+    }
+  });
+
+  // Case Reassignments
+  app.get("/api/cases/:id/reassignments", async (req, res) => {
+    try {
+      const reassignments = await storage.getReassignmentsByCase(req.params.id);
+      res.json(reassignments);
+    } catch (error) {
+      console.error("Error fetching case reassignments:", error);
+      res.status(500).json({ error: "Failed to fetch case reassignments" });
+    }
+  });
+
+  app.post("/api/cases/:id/reassign", async (req, res) => {
+    try {
+      const schema = z.object({
+        toLawyerId: z.string().min(1, "New lawyer is required"),
+        reason: z.string().min(1, "Reason for reassignment is required"),
+        notes: z.string().optional(),
+      });
+      
+      const validation = schema.safeParse(req.body);
+      if (!validation.success) {
+        return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
+      }
+      
+      const { toLawyerId, reason, notes } = validation.data;
+      const reassignment = await storage.reassignCase(req.params.id, toLawyerId, reason, notes);
+      res.status(201).json(reassignment);
+    } catch (error: any) {
+      console.error("Error reassigning case:", error);
+      if (error.message === "Case not found") {
+        return res.status(404).json({ error: "Case not found" });
+      }
+      res.status(500).json({ error: "Failed to reassign case" });
     }
   });
 

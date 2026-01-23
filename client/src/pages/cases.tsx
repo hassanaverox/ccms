@@ -41,38 +41,56 @@ import {
   X
 } from "lucide-react";
 import { formatPKR, formatDate, getCourtTierLabel, cn } from "@/lib/utils";
-import type { CaseWithDetails, Court } from "@shared/schema";
-import { caseStatuses, caseTypes, courtTiers, pakistaniCities } from "@shared/schema";
+import type { CaseWithDetails, Court, Lawyer } from "@shared/schema";
+import { caseStatuses, caseTypes, courtTiers, pakistaniCities, priorities } from "@shared/schema";
 
 export default function CasesPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [courtFilter, setCourtFilter] = useState<string>("all");
+  const [lawyerFilter, setLawyerFilter] = useState<string>("all");
+  const [cityFilter, setCityFilter] = useState<string>("all");
+  const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [showFilters, setShowFilters] = useState(false);
 
   const { data: cases = [], isLoading } = useQuery<CaseWithDetails[]>({
     queryKey: ["/api/cases"],
   });
 
+  const { data: lawyers = [] } = useQuery<Lawyer[]>({
+    queryKey: ["/api/lawyers"],
+  });
+
+  // Get unique cities from cases for the city filter
+  const availableCities = Array.from(new Set(cases.map(c => c.court?.city).filter(Boolean))) as string[];
+
   const filteredCases = cases.filter((c) => {
     const matchesSearch = searchQuery === "" || 
       c.caseNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
       c.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      c.judgeName?.toLowerCase().includes(searchQuery.toLowerCase());
+      c.judgeName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      c.lawyer?.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      c.accountNumber?.toLowerCase().includes(searchQuery.toLowerCase());
     
     const matchesStatus = statusFilter === "all" || c.status === statusFilter;
     const matchesType = typeFilter === "all" || c.caseType === typeFilter;
     const matchesCourt = courtFilter === "all" || c.court?.tier === courtFilter;
+    const matchesLawyer = lawyerFilter === "all" || c.lawyerId === lawyerFilter;
+    const matchesCity = cityFilter === "all" || c.court?.city === cityFilter;
+    const matchesPriority = priorityFilter === "all" || c.priority === priorityFilter;
     
-    return matchesSearch && matchesStatus && matchesType && matchesCourt;
+    return matchesSearch && matchesStatus && matchesType && matchesCourt && matchesLawyer && matchesCity && matchesPriority;
   });
 
-  const activeFiltersCount = [statusFilter, typeFilter, courtFilter].filter(f => f !== "all").length;
+  const activeFiltersCount = [statusFilter, typeFilter, courtFilter, lawyerFilter, cityFilter, priorityFilter].filter(f => f !== "all").length;
 
   const clearFilters = () => {
     setStatusFilter("all");
     setTypeFilter("all");
+    setLawyerFilter("all");
+    setCityFilter("all");
+    setPriorityFilter("all");
     setCourtFilter("all");
     setSearchQuery("");
   };
@@ -167,6 +185,48 @@ export default function CasesPage() {
                     {courtTiers.map((tier) => (
                       <SelectItem key={tier} value={tier}>
                         {getCourtTierLabel(tier)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                <Select value={lawyerFilter} onValueChange={setLawyerFilter}>
+                  <SelectTrigger className="w-48" data-testid="select-lawyer-filter">
+                    <SelectValue placeholder="Assigned Lawyer" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Lawyers</SelectItem>
+                    {lawyers.map((lawyer) => (
+                      <SelectItem key={lawyer.id} value={lawyer.id}>
+                        {lawyer.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                <Select value={cityFilter} onValueChange={setCityFilter}>
+                  <SelectTrigger className="w-40" data-testid="select-city-filter">
+                    <SelectValue placeholder="City" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Cities</SelectItem>
+                    {availableCities.map((city) => (
+                      <SelectItem key={city} value={city}>
+                        {city}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+                  <SelectTrigger className="w-36" data-testid="select-priority-filter">
+                    <SelectValue placeholder="Priority" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Priorities</SelectItem>
+                    {priorities.map((priority) => (
+                      <SelectItem key={priority} value={priority}>
+                        {priority.charAt(0).toUpperCase() + priority.slice(1)}
                       </SelectItem>
                     ))}
                   </SelectContent>

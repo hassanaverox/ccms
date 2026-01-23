@@ -15,6 +15,8 @@ import type {
   FeeMilestone, InsertFeeMilestone,
   Recovery, InsertRecovery,
   CaseStageHistory, InsertCaseStageHistory,
+  CaseReassignment, InsertCaseReassignment,
+  CaseReassignmentWithLawyers,
   CaseWithDetails,
   HearingWithCase,
   AlertWithDetails,
@@ -105,6 +107,11 @@ export interface IStorage {
   getStageHistoryByCase(caseId: string): Promise<CaseStageHistory[]>;
   createStageHistory(stageHistory: InsertCaseStageHistory): Promise<CaseStageHistory>;
 
+  // Case Reassignments
+  getReassignmentsByCase(caseId: string): Promise<CaseReassignmentWithLawyers[]>;
+  createReassignment(reassignment: InsertCaseReassignment): Promise<CaseReassignment>;
+  reassignCase(caseId: string, toLawyerId: string, reason: string, notes?: string): Promise<CaseReassignment>;
+
   // Dashboard
   getDashboardMetrics(tenantId: string): Promise<DashboardMetrics>;
 }
@@ -125,6 +132,7 @@ export class MemStorage implements IStorage {
   private feeMilestones: Map<string, FeeMilestone>;
   private recoveries: Map<string, Recovery>;
   private caseStageHistory: Map<string, CaseStageHistory>;
+  private caseReassignments: Map<string, CaseReassignment>;
 
   constructor() {
     this.users = new Map();
@@ -142,6 +150,7 @@ export class MemStorage implements IStorage {
     this.feeMilestones = new Map();
     this.recoveries = new Map();
     this.caseStageHistory = new Map();
+    this.caseReassignments = new Map();
 
     this.seedData();
   }
@@ -561,6 +570,7 @@ export class MemStorage implements IStorage {
     const feeMilestones = await this.getMilestonesByCase(caseItem.id);
     const recoveries = await this.getRecoveriesByCase(caseItem.id);
     const stageHistory = await this.getStageHistoryByCase(caseItem.id);
+    const reassignmentHistory = await this.getReassignmentsByCase(caseItem.id);
     const parentCase = caseItem.parentCaseId ? this.cases.get(caseItem.parentCaseId) : undefined;
     const connectedCases = Array.from(this.cases.values()).filter(c => c.parentCaseId === caseItem.id);
 
@@ -577,6 +587,7 @@ export class MemStorage implements IStorage {
       feeMilestones,
       recoveries,
       stageHistory,
+      reassignmentHistory,
       parentCase,
       connectedCases,
     };
@@ -898,6 +909,51 @@ export class MemStorage implements IStorage {
     const newStageHistory: CaseStageHistory = { ...stageHistory, id, changedAt: new Date() };
     this.caseStageHistory.set(id, newStageHistory);
     return newStageHistory;
+  }
+
+  // Case Reassignment methods
+  async getReassignmentsByCase(caseId: string): Promise<CaseReassignmentWithLawyers[]> {
+    const reassignments = Array.from(this.caseReassignments.values())
+      .filter((r) => r.caseId === caseId)
+      .sort((a, b) => new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime());
+    
+    return reassignments.map((r) => ({
+      ...r,
+      fromLawyer: r.fromLawyerId ? this.lawyers.get(r.fromLawyerId) : undefined,
+      toLawyer: this.lawyers.get(r.toLawyerId),
+    }));
+  }
+
+  async createReassignment(reassignment: InsertCaseReassignment): Promise<CaseReassignment> {
+    const id = randomUUID();
+    const newReassignment: CaseReassignment = { ...reassignment, id, createdAt: new Date() };
+    this.caseReassignments.set(id, newReassignment);
+    return newReassignment;
+  }
+
+  async reassignCase(caseId: string, toLawyerId: string, reason: string, notes?: string): Promise<CaseReassignment> {
+    const caseData = this.cases.get(caseId);
+    if (!caseData) {
+      throw new Error("Case not found");
+    }
+    
+    const fromLawyerId = caseData.lawyerId || null;
+    
+    // Create reassignment record
+    const reassignment = await this.createReassignment({
+      caseId,
+      fromLawyerId,
+      toLawyerId,
+      reason,
+      effectiveDate: new Date(),
+      notes: notes || null,
+      reassignedBy: null,
+    });
+    
+    // Update the case with new lawyer
+    await this.updateCase(caseId, { lawyerId: toLawyerId });
+    
+    return reassignment;
   }
 }
 
