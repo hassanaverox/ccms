@@ -3,6 +3,20 @@ import { pgTable, text, varchar, integer, timestamp, boolean, decimal } from "dr
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+// RBAC Enums
+export const userRoles = ["super_admin", "admin", "manager", "user", "viewer"] as const;
+export const permissionActions = ["create", "read", "update", "delete", "export", "approve"] as const;
+export const permissionResources = [
+  "cases", "hearings", "documents", "lawyers", "alerts", "users", 
+  "roles", "departments", "regions", "reports", "settings", "expenses", "recoveries"
+] as const;
+export const fieldVisibilityLevels = ["visible", "masked", "hidden"] as const;
+
+export type UserRole = typeof userRoles[number];
+export type PermissionAction = typeof permissionActions[number];
+export type PermissionResource = typeof permissionResources[number];
+export type FieldVisibilityLevel = typeof fieldVisibilityLevels[number];
+
 // Enums as TypeScript types for frontend usage
 export const courtTiers = ["banking_court", "high_court", "supreme_court", "civil_court"] as const;
 export const caseStatuses = ["filed", "in_progress", "adjourned", "reserved", "decided", "appeal", "closed"] as const;
@@ -71,28 +85,149 @@ export const insertTenantSchema = createInsertSchema(tenants).omit({ id: true, c
 export type InsertTenant = z.infer<typeof insertTenantSchema>;
 export type Tenant = typeof tenants.$inferSelect;
 
-// Users
+// Roles
+export const roles = pgTable("roles", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").references(() => tenants.id),
+  name: text("name").notNull(),
+  displayName: text("display_name").notNull(),
+  description: text("description"),
+  hierarchyLevel: integer("hierarchy_level").notNull().default(50),
+  isSystemRole: boolean("is_system_role").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertRoleSchema = createInsertSchema(roles).omit({ id: true, createdAt: true });
+export type InsertRole = z.infer<typeof insertRoleSchema>;
+export type Role = typeof roles.$inferSelect;
+
+// Departments
+export const departments = pgTable("departments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").references(() => tenants.id),
+  name: text("name").notNull(),
+  code: text("code").notNull(),
+  description: text("description"),
+  parentDepartmentId: varchar("parent_department_id"),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertDepartmentSchema = createInsertSchema(departments).omit({ id: true, createdAt: true });
+export type InsertDepartment = z.infer<typeof insertDepartmentSchema>;
+export type Department = typeof departments.$inferSelect;
+
+// Regions (Pakistani provinces/regions)
+export const regions = pgTable("regions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").references(() => tenants.id),
+  name: text("name").notNull(),
+  code: text("code").notNull(),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertRegionSchema = createInsertSchema(regions).omit({ id: true, createdAt: true });
+export type InsertRegion = z.infer<typeof insertRegionSchema>;
+export type Region = typeof regions.$inferSelect;
+
+// Cities
+export const cities = pgTable("cities", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").references(() => tenants.id),
+  regionId: varchar("region_id").references(() => regions.id).notNull(),
+  name: text("name").notNull(),
+  code: text("code"),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertCitySchema = createInsertSchema(cities).omit({ id: true, createdAt: true });
+export type InsertCity = z.infer<typeof insertCitySchema>;
+export type City = typeof cities.$inferSelect;
+
+// Users (enhanced with RBAC fields)
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   username: text("username").notNull().unique(),
   password: text("password").notNull(),
   fullName: text("full_name").notNull(),
   email: text("email"),
-  role: text("role").default("user"),
+  phone: text("phone"),
+  roleId: varchar("role_id").references(() => roles.id),
+  departmentId: varchar("department_id").references(() => departments.id),
   tenantId: varchar("tenant_id").references(() => tenants.id),
+  isActive: boolean("is_active").default(true),
+  lastLogin: timestamp("last_login"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
-  fullName: true,
-  email: true,
-  role: true,
-  tenantId: true,
-});
+export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true, lastLogin: true });
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
+
+// User Region Assignments (which regions user can access)
+export const userRegions = pgTable("user_regions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  regionId: varchar("region_id").references(() => regions.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertUserRegionSchema = createInsertSchema(userRegions).omit({ id: true, createdAt: true });
+export type InsertUserRegion = z.infer<typeof insertUserRegionSchema>;
+export type UserRegion = typeof userRegions.$inferSelect;
+
+// User City Assignments (which cities user can access)
+export const userCities = pgTable("user_cities", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  cityId: varchar("city_id").references(() => cities.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertUserCitySchema = createInsertSchema(userCities).omit({ id: true, createdAt: true });
+export type InsertUserCity = z.infer<typeof insertUserCitySchema>;
+export type UserCity = typeof userCities.$inferSelect;
+
+// Permissions (what actions can be done on resources)
+export const permissions = pgTable("permissions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  resource: text("resource").notNull(),
+  action: text("action").notNull(),
+  description: text("description"),
+});
+
+export const insertPermissionSchema = createInsertSchema(permissions).omit({ id: true });
+export type InsertPermission = z.infer<typeof insertPermissionSchema>;
+export type Permission = typeof permissions.$inferSelect;
+
+// Role Permissions (which roles have which permissions)
+export const rolePermissions = pgTable("role_permissions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  roleId: varchar("role_id").references(() => roles.id).notNull(),
+  permissionId: varchar("permission_id").references(() => permissions.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertRolePermissionSchema = createInsertSchema(rolePermissions).omit({ id: true, createdAt: true });
+export type InsertRolePermission = z.infer<typeof insertRolePermissionSchema>;
+export type RolePermission = typeof rolePermissions.$inferSelect;
+
+// Field Permissions (field-level visibility per role)
+export const fieldPermissions = pgTable("field_permissions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").references(() => tenants.id),
+  roleId: varchar("role_id").references(() => roles.id).notNull(),
+  entity: text("entity").notNull(),
+  fieldName: text("field_name").notNull(),
+  visibility: text("visibility").notNull().default("visible"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertFieldPermissionSchema = createInsertSchema(fieldPermissions).omit({ id: true, createdAt: true });
+export type InsertFieldPermission = z.infer<typeof insertFieldPermissionSchema>;
+export type FieldPermission = typeof fieldPermissions.$inferSelect;
 
 // Courts
 export const courts = pgTable("courts", {
@@ -414,3 +549,52 @@ export interface DashboardMetrics {
   recentCases: CaseWithDetails[];
   upcomingHearings: HearingWithCase[];
 }
+
+// RBAC Extended Types
+export interface UserWithDetails extends User {
+  role?: Role;
+  department?: Department;
+  assignedRegions?: Region[];
+  assignedCities?: CityWithRegion[];
+  permissions?: PermissionWithDetails[];
+  fieldPermissions?: FieldPermission[];
+}
+
+export interface CityWithRegion extends City {
+  region?: Region;
+}
+
+export interface RoleWithPermissions extends Role {
+  permissions?: PermissionWithDetails[];
+  fieldPermissions?: FieldPermission[];
+}
+
+export interface PermissionWithDetails extends Permission {
+  roleId?: string;
+}
+
+export interface UserEffectivePermissions {
+  userId: string;
+  roleId: string;
+  roleName: string;
+  hierarchyLevel: number;
+  departmentId?: string;
+  departmentName?: string;
+  permissions: { resource: string; action: string }[];
+  regionIds: string[];
+  cityIds: string[];
+  fieldVisibility: { entity: string; fieldName: string; visibility: string }[];
+}
+
+// Sensitive fields that can be controlled via field permissions
+export const sensitiveFields = {
+  cases: [
+    "claimAmount", "sanctionedAmount", "outstandingPrincipal", "accruedMarkup",
+    "totalOutstanding", "lawyerFee", "lawyerFeePaid", "litigationBudget",
+    "totalExpenses", "recoveredAmount", "accountNumber"
+  ],
+  lawyers: ["phone", "email"],
+  expenses: ["amount"],
+  recoveries: ["amount"],
+  collaterals: ["estimatedValue", "currentValue"]
+} as const;

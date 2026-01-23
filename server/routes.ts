@@ -6,7 +6,9 @@ import {
   insertCaseSchema, insertHearingSchema, insertDocumentSchema, insertLawyerSchema, 
   insertCaseNoteSchema, insertAlertSchema, insertCasePartySchema,
   insertCollateralSchema, insertCaseExpenseSchema, insertFeeMilestoneSchema,
-  insertRecoverySchema, insertCaseStageHistorySchema, insertCaseReassignmentSchema
+  insertRecoverySchema, insertCaseStageHistorySchema, insertCaseReassignmentSchema,
+  insertRoleSchema, insertDepartmentSchema, insertRegionSchema, insertCitySchema,
+  insertUserSchema, insertFieldPermissionSchema
 } from "@shared/schema";
 
 export async function registerRoutes(
@@ -828,6 +830,468 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error updating case stage:", error);
       res.status(500).json({ error: "Failed to update case stage" });
+    }
+  });
+
+  // ==================== RBAC ENDPOINTS ====================
+
+  // Roles
+  app.get("/api/roles", async (req, res) => {
+    try {
+      const tenantId = await getDefaultTenantId();
+      const roles = await storage.getRoles(tenantId);
+      res.json(roles);
+    } catch (error) {
+      console.error("Error fetching roles:", error);
+      res.status(500).json({ error: "Failed to fetch roles" });
+    }
+  });
+
+  app.get("/api/roles/:id", async (req, res) => {
+    try {
+      const role = await storage.getRoleWithPermissions(req.params.id);
+      if (!role) {
+        return res.status(404).json({ error: "Role not found" });
+      }
+      res.json(role);
+    } catch (error) {
+      console.error("Error fetching role:", error);
+      res.status(500).json({ error: "Failed to fetch role" });
+    }
+  });
+
+  app.post("/api/roles", async (req, res) => {
+    try {
+      const tenantId = await getDefaultTenantId();
+      const validation = insertRoleSchema.safeParse({ ...req.body, tenantId });
+      if (!validation.success) {
+        return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
+      }
+      const role = await storage.createRole(validation.data);
+      res.status(201).json(role);
+    } catch (error) {
+      console.error("Error creating role:", error);
+      res.status(500).json({ error: "Failed to create role" });
+    }
+  });
+
+  app.patch("/api/roles/:id", async (req, res) => {
+    try {
+      const role = await storage.updateRole(req.params.id, req.body);
+      if (!role) {
+        return res.status(404).json({ error: "Role not found" });
+      }
+      res.json(role);
+    } catch (error) {
+      console.error("Error updating role:", error);
+      res.status(500).json({ error: "Failed to update role" });
+    }
+  });
+
+  app.delete("/api/roles/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteRole(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Role not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting role:", error);
+      res.status(500).json({ error: "Failed to delete role" });
+    }
+  });
+
+  // Role Permissions
+  app.get("/api/roles/:id/permissions", async (req, res) => {
+    try {
+      const permissions = await storage.getRolePermissions(req.params.id);
+      res.json(permissions);
+    } catch (error) {
+      console.error("Error fetching role permissions:", error);
+      res.status(500).json({ error: "Failed to fetch role permissions" });
+    }
+  });
+
+  app.put("/api/roles/:id/permissions", async (req, res) => {
+    try {
+      const { permissionIds } = req.body;
+      await storage.setRolePermissions(req.params.id, permissionIds);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error setting role permissions:", error);
+      res.status(500).json({ error: "Failed to set role permissions" });
+    }
+  });
+
+  // Field Permissions
+  app.get("/api/roles/:id/field-permissions", async (req, res) => {
+    try {
+      const permissions = await storage.getFieldPermissions(req.params.id);
+      res.json(permissions);
+    } catch (error) {
+      console.error("Error fetching field permissions:", error);
+      res.status(500).json({ error: "Failed to fetch field permissions" });
+    }
+  });
+
+  app.put("/api/roles/:id/field-permissions", async (req, res) => {
+    try {
+      const tenantId = await getDefaultTenantId();
+      const { permissions } = req.body;
+      const permsWithTenant = permissions.map((p: any) => ({ ...p, tenantId, roleId: req.params.id }));
+      await storage.setFieldPermissions(req.params.id, permsWithTenant);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error setting field permissions:", error);
+      res.status(500).json({ error: "Failed to set field permissions" });
+    }
+  });
+
+  // Permissions (all available)
+  app.get("/api/permissions", async (req, res) => {
+    try {
+      const permissions = await storage.getPermissions();
+      res.json(permissions);
+    } catch (error) {
+      console.error("Error fetching permissions:", error);
+      res.status(500).json({ error: "Failed to fetch permissions" });
+    }
+  });
+
+  // Departments
+  app.get("/api/departments", async (req, res) => {
+    try {
+      const tenantId = await getDefaultTenantId();
+      const departments = await storage.getDepartments(tenantId);
+      res.json(departments);
+    } catch (error) {
+      console.error("Error fetching departments:", error);
+      res.status(500).json({ error: "Failed to fetch departments" });
+    }
+  });
+
+  app.get("/api/departments/:id", async (req, res) => {
+    try {
+      const department = await storage.getDepartment(req.params.id);
+      if (!department) {
+        return res.status(404).json({ error: "Department not found" });
+      }
+      res.json(department);
+    } catch (error) {
+      console.error("Error fetching department:", error);
+      res.status(500).json({ error: "Failed to fetch department" });
+    }
+  });
+
+  app.post("/api/departments", async (req, res) => {
+    try {
+      const tenantId = await getDefaultTenantId();
+      const validation = insertDepartmentSchema.safeParse({ ...req.body, tenantId });
+      if (!validation.success) {
+        return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
+      }
+      const department = await storage.createDepartment(validation.data);
+      res.status(201).json(department);
+    } catch (error) {
+      console.error("Error creating department:", error);
+      res.status(500).json({ error: "Failed to create department" });
+    }
+  });
+
+  app.patch("/api/departments/:id", async (req, res) => {
+    try {
+      const department = await storage.updateDepartment(req.params.id, req.body);
+      if (!department) {
+        return res.status(404).json({ error: "Department not found" });
+      }
+      res.json(department);
+    } catch (error) {
+      console.error("Error updating department:", error);
+      res.status(500).json({ error: "Failed to update department" });
+    }
+  });
+
+  app.delete("/api/departments/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteDepartment(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Department not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting department:", error);
+      res.status(500).json({ error: "Failed to delete department" });
+    }
+  });
+
+  // Regions
+  app.get("/api/regions", async (req, res) => {
+    try {
+      const tenantId = await getDefaultTenantId();
+      const regions = await storage.getRegions(tenantId);
+      res.json(regions);
+    } catch (error) {
+      console.error("Error fetching regions:", error);
+      res.status(500).json({ error: "Failed to fetch regions" });
+    }
+  });
+
+  app.get("/api/regions/:id", async (req, res) => {
+    try {
+      const region = await storage.getRegion(req.params.id);
+      if (!region) {
+        return res.status(404).json({ error: "Region not found" });
+      }
+      res.json(region);
+    } catch (error) {
+      console.error("Error fetching region:", error);
+      res.status(500).json({ error: "Failed to fetch region" });
+    }
+  });
+
+  app.post("/api/regions", async (req, res) => {
+    try {
+      const tenantId = await getDefaultTenantId();
+      const validation = insertRegionSchema.safeParse({ ...req.body, tenantId });
+      if (!validation.success) {
+        return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
+      }
+      const region = await storage.createRegion(validation.data);
+      res.status(201).json(region);
+    } catch (error) {
+      console.error("Error creating region:", error);
+      res.status(500).json({ error: "Failed to create region" });
+    }
+  });
+
+  app.patch("/api/regions/:id", async (req, res) => {
+    try {
+      const region = await storage.updateRegion(req.params.id, req.body);
+      if (!region) {
+        return res.status(404).json({ error: "Region not found" });
+      }
+      res.json(region);
+    } catch (error) {
+      console.error("Error updating region:", error);
+      res.status(500).json({ error: "Failed to update region" });
+    }
+  });
+
+  app.delete("/api/regions/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteRegion(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Region not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting region:", error);
+      res.status(500).json({ error: "Failed to delete region" });
+    }
+  });
+
+  // Cities
+  app.get("/api/cities", async (req, res) => {
+    try {
+      const tenantId = await getDefaultTenantId();
+      const cities = await storage.getCities(tenantId);
+      res.json(cities);
+    } catch (error) {
+      console.error("Error fetching cities:", error);
+      res.status(500).json({ error: "Failed to fetch cities" });
+    }
+  });
+
+  app.get("/api/regions/:regionId/cities", async (req, res) => {
+    try {
+      const cities = await storage.getCitiesByRegion(req.params.regionId);
+      res.json(cities);
+    } catch (error) {
+      console.error("Error fetching cities by region:", error);
+      res.status(500).json({ error: "Failed to fetch cities" });
+    }
+  });
+
+  app.post("/api/cities", async (req, res) => {
+    try {
+      const tenantId = await getDefaultTenantId();
+      const validation = insertCitySchema.safeParse({ ...req.body, tenantId });
+      if (!validation.success) {
+        return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
+      }
+      const city = await storage.createCity(validation.data);
+      res.status(201).json(city);
+    } catch (error) {
+      console.error("Error creating city:", error);
+      res.status(500).json({ error: "Failed to create city" });
+    }
+  });
+
+  app.patch("/api/cities/:id", async (req, res) => {
+    try {
+      const city = await storage.updateCity(req.params.id, req.body);
+      if (!city) {
+        return res.status(404).json({ error: "City not found" });
+      }
+      res.json(city);
+    } catch (error) {
+      console.error("Error updating city:", error);
+      res.status(500).json({ error: "Failed to update city" });
+    }
+  });
+
+  app.delete("/api/cities/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteCity(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "City not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting city:", error);
+      res.status(500).json({ error: "Failed to delete city" });
+    }
+  });
+
+  // Users (RBAC)
+  app.get("/api/users", async (req, res) => {
+    try {
+      const tenantId = await getDefaultTenantId();
+      const users = await storage.getUsers(tenantId);
+      res.json(users);
+    } catch (error) {
+      console.error("Error fetching users:", error);
+      res.status(500).json({ error: "Failed to fetch users" });
+    }
+  });
+
+  app.get("/api/users/:id", async (req, res) => {
+    try {
+      const user = await storage.getUserWithDetails(req.params.id);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      res.json(user);
+    } catch (error) {
+      console.error("Error fetching user:", error);
+      res.status(500).json({ error: "Failed to fetch user" });
+    }
+  });
+
+  app.post("/api/users", async (req, res) => {
+    try {
+      const tenantId = await getDefaultTenantId();
+      const validation = insertUserSchema.safeParse({ ...req.body, tenantId });
+      if (!validation.success) {
+        return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
+      }
+      const user = await storage.createUser(validation.data);
+      res.status(201).json(user);
+    } catch (error) {
+      console.error("Error creating user:", error);
+      res.status(500).json({ error: "Failed to create user" });
+    }
+  });
+
+  app.patch("/api/users/:id", async (req, res) => {
+    try {
+      const user = await storage.updateUser(req.params.id, req.body);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      res.json(user);
+    } catch (error) {
+      console.error("Error updating user:", error);
+      res.status(500).json({ error: "Failed to update user" });
+    }
+  });
+
+  app.delete("/api/users/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteUser(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting user:", error);
+      res.status(500).json({ error: "Failed to delete user" });
+    }
+  });
+
+  // User Region/City assignments
+  app.get("/api/users/:id/regions", async (req, res) => {
+    try {
+      const regions = await storage.getUserRegions(req.params.id);
+      res.json(regions);
+    } catch (error) {
+      console.error("Error fetching user regions:", error);
+      res.status(500).json({ error: "Failed to fetch user regions" });
+    }
+  });
+
+  app.put("/api/users/:id/regions", async (req, res) => {
+    try {
+      const { regionIds } = req.body;
+      await storage.setUserRegions(req.params.id, regionIds);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error setting user regions:", error);
+      res.status(500).json({ error: "Failed to set user regions" });
+    }
+  });
+
+  app.get("/api/users/:id/cities", async (req, res) => {
+    try {
+      const cities = await storage.getUserCities(req.params.id);
+      res.json(cities);
+    } catch (error) {
+      console.error("Error fetching user cities:", error);
+      res.status(500).json({ error: "Failed to fetch user cities" });
+    }
+  });
+
+  app.put("/api/users/:id/cities", async (req, res) => {
+    try {
+      const { cityIds } = req.body;
+      await storage.setUserCities(req.params.id, cityIds);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error setting user cities:", error);
+      res.status(500).json({ error: "Failed to set user cities" });
+    }
+  });
+
+  // User Effective Permissions (for current session)
+  app.get("/api/users/:id/permissions", async (req, res) => {
+    try {
+      const permissions = await storage.getUserEffectivePermissions(req.params.id);
+      if (!permissions) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      res.json(permissions);
+    } catch (error) {
+      console.error("Error fetching user permissions:", error);
+      res.status(500).json({ error: "Failed to fetch user permissions" });
+    }
+  });
+
+  // Auth endpoint for current user (simulated - in production would use session)
+  app.get("/api/auth/me", async (req, res) => {
+    try {
+      const tenantId = await getDefaultTenantId();
+      const users = await storage.getUsers(tenantId);
+      // Return first admin user for demo purposes
+      const adminUser = users.find((u) => u.role?.name === "super_admin") || users[0];
+      if (adminUser) {
+        const permissions = await storage.getUserEffectivePermissions(adminUser.id);
+        res.json({ user: adminUser, permissions });
+      } else {
+        res.status(401).json({ error: "No authenticated user" });
+      }
+    } catch (error) {
+      console.error("Error fetching current user:", error);
+      res.status(500).json({ error: "Failed to fetch current user" });
     }
   });
 

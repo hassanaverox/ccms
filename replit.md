@@ -116,6 +116,49 @@ A comprehensive multi-tenant SaaS court case management system designed for Paki
 - `GET /api/cases/:caseId/reassignments` - Get case reassignment history
 - `POST /api/cases/:caseId/reassign` - Reassign case to new lawyer with reason
 
+### RBAC Endpoints (2026-01-23)
+#### Roles
+- `GET /api/roles` - List all roles
+- `GET /api/roles/:id` - Get role with permissions
+- `POST /api/roles` - Create new role
+- `PATCH /api/roles/:id` - Update role
+- `DELETE /api/roles/:id` - Delete role (non-system roles only)
+- `GET /api/roles/:id/permissions` - Get role's permissions
+- `PUT /api/roles/:id/permissions` - Set role's permissions
+- `GET /api/roles/:id/field-permissions` - Get role's field permissions
+- `PUT /api/roles/:id/field-permissions` - Set role's field permissions
+
+#### Departments
+- `GET /api/departments` - List departments
+- `GET /api/departments/:id` - Get department
+- `POST /api/departments` - Create department
+- `PATCH /api/departments/:id` - Update department
+- `DELETE /api/departments/:id` - Delete department
+
+#### Regions & Cities
+- `GET /api/regions` - List regions
+- `POST /api/regions` - Create region
+- `PATCH /api/regions/:id` - Update region
+- `DELETE /api/regions/:id` - Delete region
+- `GET /api/cities` - List all cities with region info
+- `GET /api/regions/:regionId/cities` - List cities in region
+- `POST /api/cities` - Create city
+- `PATCH /api/cities/:id` - Update city
+- `DELETE /api/cities/:id` - Delete city
+
+#### Users
+- `GET /api/users` - List users with details
+- `GET /api/users/:id` - Get user with full details
+- `POST /api/users` - Create user
+- `PATCH /api/users/:id` - Update user
+- `DELETE /api/users/:id` - Delete user
+- `GET /api/users/:id/regions` - Get user's assigned regions
+- `PUT /api/users/:id/regions` - Set user's assigned regions
+- `GET /api/users/:id/cities` - Get user's assigned cities
+- `PUT /api/users/:id/cities` - Set user's assigned cities
+- `GET /api/users/:id/permissions` - Get user's effective permissions
+- `GET /api/auth/me` - Get current authenticated user
+
 ## Enhanced Features (2026-01-23)
 ### Case Reassignment
 - Reassign cases to different lawyers with mandatory reason selection
@@ -127,6 +170,22 @@ A comprehensive multi-tenant SaaS court case management system designed for Paki
 - Filter by: Status, Case Type, Court Type, Assigned Lawyer, City, Priority
 - Dynamic city filter based on existing case data
 - Active filter count badge and clear all filters option
+
+### Role-Based Access Control (RBAC) (2026-01-23)
+- **Users**: Full user management with role/department assignment
+- **Roles**: 5 hierarchical system roles (super_admin=100, admin=80, manager=60, user=40, viewer=20)
+- **Permissions**: 13 resources × 6 actions (create, read, update, delete, export, approve)
+- **Departments**: Organizational units (Legal, Recovery, Credit, Compliance, Operations)
+- **Regions & Cities**: Geographic access control (5 Pakistani provinces, 10+ cities)
+- **Field-Level Visibility**: 3 levels (visible, masked, hidden) for sensitive fields
+- **Sensitive Fields**: claimAmount, lawyerFee, lawyerFeePaid, sanctionedAmount, outstandingPrincipal, accountNumber
+
+### Admin Settings Page
+- Navigate to `/admin-settings` from sidebar
+- 4 tabs: Users, Roles & Permissions, Departments, Regions & Cities
+- Full CRUD operations for all RBAC entities
+- Field permissions configuration per role
+- Region/city assignment for users
 
 ## CRUD Implementation
 All pages use TanStack Query for data fetching with useMutation for create/update operations:

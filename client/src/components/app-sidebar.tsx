@@ -9,6 +9,7 @@ import {
   Users,
   Scale,
   ChevronRight,
+  Shield,
 } from "lucide-react";
 import averoxLogo from "@assets/averox_logo_origingal_file_1768895505113.png";
 import {
@@ -41,6 +42,7 @@ const mainNavItems = [
 const managementItems = [
   { title: "Lawyers", icon: Scale, href: "/lawyers" },
   { title: "Settings", icon: Settings, href: "/settings" },
+  { title: "Admin Settings", icon: Shield, href: "/admin-settings" },
 ];
 
 interface AppSidebarProps {

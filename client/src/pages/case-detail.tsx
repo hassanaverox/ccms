@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, Link } from "wouter";
+import { useAuth, formatPKRWithVisibility } from "@/lib/use-permissions";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -102,6 +103,7 @@ export default function CaseDetailPage() {
     notes: "",
   });
   const { toast } = useToast();
+  const { getFieldVisibility } = useAuth();
 
   const { data: caseData, isLoading, refetch } = useQuery<CaseWithDetails>({
     queryKey: ["/api/cases", params.id],
@@ -793,22 +795,36 @@ export default function CaseDetailPage() {
 
             <TabsContent value="financials" className="mt-4 space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                <Card>
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-sm text-muted-foreground">Claim Amount</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-2xl font-semibold">{formatPKR(currentCase.claimAmount)}</p>
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-sm text-muted-foreground">Outstanding Principal</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-2xl font-semibold">{formatPKR(currentCase.outstandingPrincipal || currentCase.claimAmount)}</p>
-                  </CardContent>
-                </Card>
+                {getFieldVisibility("cases", "claimAmount") !== "hidden" && (
+                  <Card>
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm text-muted-foreground">Claim Amount</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <p className="text-2xl font-semibold">
+                        {formatPKRWithVisibility(
+                          parseFloat(currentCase.claimAmount as string) || 0,
+                          getFieldVisibility("cases", "claimAmount")
+                        )}
+                      </p>
+                    </CardContent>
+                  </Card>
+                )}
+                {getFieldVisibility("cases", "outstandingPrincipal") !== "hidden" && (
+                  <Card>
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm text-muted-foreground">Outstanding Principal</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <p className="text-2xl font-semibold">
+                        {formatPKRWithVisibility(
+                          parseFloat((currentCase.outstandingPrincipal || currentCase.claimAmount) as string) || 0,
+                          getFieldVisibility("cases", "outstandingPrincipal")
+                        )}
+                      </p>
+                    </CardContent>
+                  </Card>
+                )}
                 <Card>
                   <CardHeader className="pb-2">
                     <CardTitle className="text-sm text-muted-foreground">Accrued Markup</CardTitle>
@@ -828,32 +844,48 @@ export default function CaseDetailPage() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-lg flex items-center gap-2">
-                      <Gavel className="h-5 w-5" />
-                      Lawyer Fees
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-3xl font-semibold">{formatPKR(currentCase.lawyerFee)}</p>
-                    <div className="mt-2">
-                      <div className="flex items-center justify-between text-sm">
-                        <span className="text-muted-foreground">Paid</span>
-                        <span>{formatPKR(currentCase.lawyerFeePaid)}</span>
-                      </div>
-                      <div className="h-2 bg-muted rounded-full mt-2 overflow-hidden">
-                        <div 
-                          className="h-full bg-primary rounded-full transition-all"
-                          style={{ width: `${feePercentage}%` }}
-                        />
-                      </div>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {feePercentage.toFixed(0)}% paid
+                {getFieldVisibility("cases", "lawyerFee") !== "hidden" && (
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="text-lg flex items-center gap-2">
+                        <Gavel className="h-5 w-5" />
+                        Lawyer Fees
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <p className="text-3xl font-semibold">
+                        {formatPKRWithVisibility(
+                          parseFloat(currentCase.lawyerFee as string) || 0,
+                          getFieldVisibility("cases", "lawyerFee")
+                        )}
                       </p>
-                    </div>
-                  </CardContent>
-                </Card>
+                      <div className="mt-2">
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="text-muted-foreground">Paid</span>
+                          <span>
+                            {formatPKRWithVisibility(
+                              parseFloat(currentCase.lawyerFeePaid as string) || 0,
+                              getFieldVisibility("cases", "lawyerFeePaid")
+                            )}
+                          </span>
+                        </div>
+                        {getFieldVisibility("cases", "lawyerFee") === "visible" && (
+                          <>
+                            <div className="h-2 bg-muted rounded-full mt-2 overflow-hidden">
+                              <div 
+                                className="h-full bg-primary rounded-full transition-all"
+                                style={{ width: `${feePercentage}%` }}
+                              />
+                            </div>
+                            <p className="text-xs text-muted-foreground mt-1">
+                              {feePercentage.toFixed(0)}% paid
+                            </p>
+                          </>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
 
                 <Card>
                   <CardHeader>

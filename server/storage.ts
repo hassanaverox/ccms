@@ -21,6 +21,19 @@ import type {
   HearingWithCase,
   AlertWithDetails,
   DashboardMetrics,
+  Role, InsertRole,
+  Department, InsertDepartment,
+  Region, InsertRegion,
+  City, InsertCity,
+  Permission, InsertPermission,
+  RolePermission, InsertRolePermission,
+  FieldPermission, InsertFieldPermission,
+  UserRegion, InsertUserRegion,
+  UserCity, InsertUserCity,
+  UserWithDetails,
+  RoleWithPermissions,
+  CityWithRegion,
+  UserEffectivePermissions,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -114,6 +127,57 @@ export interface IStorage {
 
   // Dashboard
   getDashboardMetrics(tenantId: string): Promise<DashboardMetrics>;
+
+  // RBAC - Roles
+  getRoles(tenantId: string): Promise<Role[]>;
+  getRole(id: string): Promise<Role | undefined>;
+  getRoleWithPermissions(id: string): Promise<RoleWithPermissions | undefined>;
+  createRole(role: InsertRole): Promise<Role>;
+  updateRole(id: string, data: Partial<InsertRole>): Promise<Role | undefined>;
+  deleteRole(id: string): Promise<boolean>;
+
+  // RBAC - Departments
+  getDepartments(tenantId: string): Promise<Department[]>;
+  getDepartment(id: string): Promise<Department | undefined>;
+  createDepartment(department: InsertDepartment): Promise<Department>;
+  updateDepartment(id: string, data: Partial<InsertDepartment>): Promise<Department | undefined>;
+  deleteDepartment(id: string): Promise<boolean>;
+
+  // RBAC - Regions
+  getRegions(tenantId: string): Promise<Region[]>;
+  getRegion(id: string): Promise<Region | undefined>;
+  createRegion(region: InsertRegion): Promise<Region>;
+  updateRegion(id: string, data: Partial<InsertRegion>): Promise<Region | undefined>;
+  deleteRegion(id: string): Promise<boolean>;
+
+  // RBAC - Cities
+  getCities(tenantId: string): Promise<CityWithRegion[]>;
+  getCitiesByRegion(regionId: string): Promise<City[]>;
+  getCity(id: string): Promise<City | undefined>;
+  createCity(city: InsertCity): Promise<City>;
+  updateCity(id: string, data: Partial<InsertCity>): Promise<City | undefined>;
+  deleteCity(id: string): Promise<boolean>;
+
+  // RBAC - Permissions
+  getPermissions(): Promise<Permission[]>;
+  createPermission(permission: InsertPermission): Promise<Permission>;
+  getRolePermissions(roleId: string): Promise<Permission[]>;
+  setRolePermissions(roleId: string, permissionIds: string[]): Promise<void>;
+
+  // RBAC - Field Permissions
+  getFieldPermissions(roleId: string): Promise<FieldPermission[]>;
+  setFieldPermissions(roleId: string, permissions: InsertFieldPermission[]): Promise<void>;
+
+  // RBAC - User Management
+  getUsers(tenantId: string): Promise<UserWithDetails[]>;
+  getUserWithDetails(id: string): Promise<UserWithDetails | undefined>;
+  updateUser(id: string, data: Partial<InsertUser>): Promise<User | undefined>;
+  deleteUser(id: string): Promise<boolean>;
+  getUserRegions(userId: string): Promise<Region[]>;
+  setUserRegions(userId: string, regionIds: string[]): Promise<void>;
+  getUserCities(userId: string): Promise<City[]>;
+  setUserCities(userId: string, cityIds: string[]): Promise<void>;
+  getUserEffectivePermissions(userId: string): Promise<UserEffectivePermissions | undefined>;
 }
 
 export class MemStorage implements IStorage {
@@ -133,6 +197,15 @@ export class MemStorage implements IStorage {
   private recoveries: Map<string, Recovery>;
   private caseStageHistory: Map<string, CaseStageHistory>;
   private caseReassignments: Map<string, CaseReassignment>;
+  private roles: Map<string, Role>;
+  private departments: Map<string, Department>;
+  private regions: Map<string, Region>;
+  private cities: Map<string, City>;
+  private permissions: Map<string, Permission>;
+  private rolePermissions: Map<string, RolePermission>;
+  private fieldPermissions: Map<string, FieldPermission>;
+  private userRegions: Map<string, UserRegion>;
+  private userCities: Map<string, UserCity>;
 
   constructor() {
     this.users = new Map();
@@ -151,6 +224,15 @@ export class MemStorage implements IStorage {
     this.recoveries = new Map();
     this.caseStageHistory = new Map();
     this.caseReassignments = new Map();
+    this.roles = new Map();
+    this.departments = new Map();
+    this.regions = new Map();
+    this.cities = new Map();
+    this.permissions = new Map();
+    this.rolePermissions = new Map();
+    this.fieldPermissions = new Map();
+    this.userRegions = new Map();
+    this.userCities = new Map();
 
     this.seedData();
   }
@@ -462,6 +544,146 @@ export class MemStorage implements IStorage {
       const id = randomUUID();
       this.caseStageHistory.set(id, { ...sh, id });
     });
+
+    // Seed RBAC - Roles
+    const roleData: InsertRole[] = [
+      { tenantId: defaultTenantId, name: "super_admin", displayName: "Super Admin", description: "Full system access", hierarchyLevel: 100, isSystemRole: true },
+      { tenantId: defaultTenantId, name: "admin", displayName: "Administrator", description: "Administrative access", hierarchyLevel: 80, isSystemRole: true },
+      { tenantId: defaultTenantId, name: "manager", displayName: "Manager", description: "Department manager access", hierarchyLevel: 60, isSystemRole: true },
+      { tenantId: defaultTenantId, name: "user", displayName: "User", description: "Standard user access", hierarchyLevel: 40, isSystemRole: true },
+      { tenantId: defaultTenantId, name: "viewer", displayName: "Viewer", description: "Read-only access", hierarchyLevel: 20, isSystemRole: true },
+    ];
+    const roleIds: string[] = [];
+    roleData.forEach((r) => {
+      const id = randomUUID();
+      roleIds.push(id);
+      this.roles.set(id, { ...r, id, createdAt: new Date() });
+    });
+
+    // Seed RBAC - Departments
+    const departmentData: InsertDepartment[] = [
+      { tenantId: defaultTenantId, name: "Legal Department", code: "LEGAL", description: "Legal affairs and litigation" },
+      { tenantId: defaultTenantId, name: "Recovery Department", code: "RECOVERY", description: "Loan recovery and collections" },
+      { tenantId: defaultTenantId, name: "Operations", code: "OPS", description: "Bank operations" },
+      { tenantId: defaultTenantId, name: "Compliance", code: "COMPLIANCE", description: "Regulatory compliance" },
+      { tenantId: defaultTenantId, name: "Risk Management", code: "RISK", description: "Risk assessment and management" },
+    ];
+    const departmentIds: string[] = [];
+    departmentData.forEach((d) => {
+      const id = randomUUID();
+      departmentIds.push(id);
+      this.departments.set(id, { ...d, id, createdAt: new Date() });
+    });
+
+    // Seed RBAC - Regions (Pakistani provinces)
+    const regionData: InsertRegion[] = [
+      { tenantId: defaultTenantId, name: "Sindh", code: "SND" },
+      { tenantId: defaultTenantId, name: "Punjab", code: "PNJ" },
+      { tenantId: defaultTenantId, name: "Khyber Pakhtunkhwa", code: "KPK" },
+      { tenantId: defaultTenantId, name: "Balochistan", code: "BAL" },
+      { tenantId: defaultTenantId, name: "Islamabad Capital Territory", code: "ICT" },
+    ];
+    const regionIds: string[] = [];
+    regionData.forEach((r) => {
+      const id = randomUUID();
+      regionIds.push(id);
+      this.regions.set(id, { ...r, id, createdAt: new Date() });
+    });
+
+    // Seed RBAC - Cities
+    const cityData: InsertCity[] = [
+      { tenantId: defaultTenantId, regionId: regionIds[0], name: "Karachi", code: "KHI" },
+      { tenantId: defaultTenantId, regionId: regionIds[0], name: "Hyderabad", code: "HYD" },
+      { tenantId: defaultTenantId, regionId: regionIds[0], name: "Sukkur", code: "SUK" },
+      { tenantId: defaultTenantId, regionId: regionIds[1], name: "Lahore", code: "LHR" },
+      { tenantId: defaultTenantId, regionId: regionIds[1], name: "Faisalabad", code: "FSD" },
+      { tenantId: defaultTenantId, regionId: regionIds[1], name: "Multan", code: "MUL" },
+      { tenantId: defaultTenantId, regionId: regionIds[1], name: "Rawalpindi", code: "RWP" },
+      { tenantId: defaultTenantId, regionId: regionIds[2], name: "Peshawar", code: "PEW" },
+      { tenantId: defaultTenantId, regionId: regionIds[3], name: "Quetta", code: "QTA" },
+      { tenantId: defaultTenantId, regionId: regionIds[4], name: "Islamabad", code: "ISB" },
+    ];
+    const cityIds: string[] = [];
+    cityData.forEach((c) => {
+      const id = randomUUID();
+      cityIds.push(id);
+      this.cities.set(id, { ...c, id, createdAt: new Date() });
+    });
+
+    // Seed RBAC - Permissions
+    const resources = ["cases", "hearings", "documents", "lawyers", "alerts", "users", "roles", "departments", "regions", "reports", "settings", "expenses", "recoveries"];
+    const actions = ["create", "read", "update", "delete", "export", "approve"];
+    resources.forEach((resource) => {
+      actions.forEach((action) => {
+        const id = randomUUID();
+        this.permissions.set(id, { id, resource, action, description: `${action} ${resource}` });
+      });
+    });
+
+    // Assign all permissions to super_admin role
+    const allPermissionIds = Array.from(this.permissions.keys());
+    allPermissionIds.forEach((permId) => {
+      const id = randomUUID();
+      this.rolePermissions.set(id, { id, roleId: roleIds[0], permissionId: permId, createdAt: new Date() });
+    });
+
+    // Assign read permissions to viewer role
+    Array.from(this.permissions.values())
+      .filter((p) => p.action === "read")
+      .forEach((perm) => {
+        const id = randomUUID();
+        this.rolePermissions.set(id, { id, roleId: roleIds[4], permissionId: perm.id, createdAt: new Date() });
+      });
+
+    // Seed Field Permissions - hide sensitive fields for viewer role
+    const sensitiveFieldsConfig = [
+      { entity: "cases", fieldName: "claimAmount", visibility: "hidden" },
+      { entity: "cases", fieldName: "lawyerFee", visibility: "hidden" },
+      { entity: "cases", fieldName: "lawyerFeePaid", visibility: "hidden" },
+      { entity: "cases", fieldName: "sanctionedAmount", visibility: "masked" },
+      { entity: "cases", fieldName: "outstandingPrincipal", visibility: "masked" },
+      { entity: "lawyers", fieldName: "phone", visibility: "masked" },
+      { entity: "lawyers", fieldName: "email", visibility: "masked" },
+    ];
+    sensitiveFieldsConfig.forEach((fp) => {
+      const id = randomUUID();
+      this.fieldPermissions.set(id, { ...fp, id, tenantId: defaultTenantId, roleId: roleIds[4], createdAt: new Date() });
+    });
+
+    // Seed Users with RBAC assignments
+    const userData: InsertUser[] = [
+      { username: "admin", password: "admin123", fullName: "System Administrator", email: "admin@averox.com", roleId: roleIds[0], departmentId: departmentIds[0], tenantId: defaultTenantId, isActive: true },
+      { username: "manager.legal", password: "legal123", fullName: "Ahmad Raza", email: "ahmad.raza@hbl.com", roleId: roleIds[2], departmentId: departmentIds[0], tenantId: defaultTenantId, isActive: true },
+      { username: "manager.recovery", password: "recovery123", fullName: "Farah Khan", email: "farah.khan@hbl.com", roleId: roleIds[2], departmentId: departmentIds[1], tenantId: defaultTenantId, isActive: true },
+      { username: "user.karachi", password: "user123", fullName: "Ali Hassan", email: "ali.hassan@hbl.com", roleId: roleIds[3], departmentId: departmentIds[0], tenantId: defaultTenantId, isActive: true },
+      { username: "user.lahore", password: "user123", fullName: "Sana Malik", email: "sana.malik@hbl.com", roleId: roleIds[3], departmentId: departmentIds[0], tenantId: defaultTenantId, isActive: true },
+      { username: "viewer", password: "viewer123", fullName: "Viewer Account", email: "viewer@hbl.com", roleId: roleIds[4], departmentId: departmentIds[0], tenantId: defaultTenantId, isActive: true },
+    ];
+    const userIds: string[] = [];
+    userData.forEach((u) => {
+      const id = randomUUID();
+      userIds.push(id);
+      this.users.set(id, { ...u, id, createdAt: new Date(), lastLogin: null });
+    });
+
+    // Assign regions/cities to users
+    // Admin gets all regions
+    regionIds.forEach((regionId) => {
+      const id = randomUUID();
+      this.userRegions.set(id, { id, userId: userIds[0], regionId, createdAt: new Date() });
+    });
+
+    // Karachi user gets Sindh region
+    const sindhRegionId = randomUUID();
+    this.userRegions.set(sindhRegionId, { id: sindhRegionId, userId: userIds[3], regionId: regionIds[0], createdAt: new Date() });
+    const karachiCityId = randomUUID();
+    this.userCities.set(karachiCityId, { id: karachiCityId, userId: userIds[3], cityId: cityIds[0], createdAt: new Date() });
+
+    // Lahore user gets Punjab region
+    const punjabRegionId = randomUUID();
+    this.userRegions.set(punjabRegionId, { id: punjabRegionId, userId: userIds[4], regionId: regionIds[1], createdAt: new Date() });
+    const lahoreCityId = randomUUID();
+    this.userCities.set(lahoreCityId, { id: lahoreCityId, userId: userIds[4], cityId: cityIds[3], createdAt: new Date() });
   }
 
   // User methods
@@ -954,6 +1176,273 @@ export class MemStorage implements IStorage {
     await this.updateCase(caseId, { lawyerId: toLawyerId });
     
     return reassignment;
+  }
+
+  // RBAC - Role methods
+  async getRoles(tenantId: string): Promise<Role[]> {
+    return Array.from(this.roles.values()).filter((r) => r.tenantId === tenantId || r.tenantId === null);
+  }
+
+  async getRole(id: string): Promise<Role | undefined> {
+    return this.roles.get(id);
+  }
+
+  async getRoleWithPermissions(id: string): Promise<RoleWithPermissions | undefined> {
+    const role = this.roles.get(id);
+    if (!role) return undefined;
+    const permissions = await this.getRolePermissions(id);
+    const fieldPerms = await this.getFieldPermissions(id);
+    return { ...role, permissions, fieldPermissions: fieldPerms };
+  }
+
+  async createRole(role: InsertRole): Promise<Role> {
+    const id = randomUUID();
+    const newRole: Role = { ...role, id, createdAt: new Date() };
+    this.roles.set(id, newRole);
+    return newRole;
+  }
+
+  async updateRole(id: string, data: Partial<InsertRole>): Promise<Role | undefined> {
+    const role = this.roles.get(id);
+    if (!role) return undefined;
+    const updated = { ...role, ...data };
+    this.roles.set(id, updated);
+    return updated;
+  }
+
+  async deleteRole(id: string): Promise<boolean> {
+    return this.roles.delete(id);
+  }
+
+  // RBAC - Department methods
+  async getDepartments(tenantId: string): Promise<Department[]> {
+    return Array.from(this.departments.values()).filter((d) => d.tenantId === tenantId);
+  }
+
+  async getDepartment(id: string): Promise<Department | undefined> {
+    return this.departments.get(id);
+  }
+
+  async createDepartment(department: InsertDepartment): Promise<Department> {
+    const id = randomUUID();
+    const newDept: Department = { ...department, id, createdAt: new Date() };
+    this.departments.set(id, newDept);
+    return newDept;
+  }
+
+  async updateDepartment(id: string, data: Partial<InsertDepartment>): Promise<Department | undefined> {
+    const dept = this.departments.get(id);
+    if (!dept) return undefined;
+    const updated = { ...dept, ...data };
+    this.departments.set(id, updated);
+    return updated;
+  }
+
+  async deleteDepartment(id: string): Promise<boolean> {
+    return this.departments.delete(id);
+  }
+
+  // RBAC - Region methods
+  async getRegions(tenantId: string): Promise<Region[]> {
+    return Array.from(this.regions.values()).filter((r) => r.tenantId === tenantId);
+  }
+
+  async getRegion(id: string): Promise<Region | undefined> {
+    return this.regions.get(id);
+  }
+
+  async createRegion(region: InsertRegion): Promise<Region> {
+    const id = randomUUID();
+    const newRegion: Region = { ...region, id, createdAt: new Date() };
+    this.regions.set(id, newRegion);
+    return newRegion;
+  }
+
+  async updateRegion(id: string, data: Partial<InsertRegion>): Promise<Region | undefined> {
+    const region = this.regions.get(id);
+    if (!region) return undefined;
+    const updated = { ...region, ...data };
+    this.regions.set(id, updated);
+    return updated;
+  }
+
+  async deleteRegion(id: string): Promise<boolean> {
+    return this.regions.delete(id);
+  }
+
+  // RBAC - City methods
+  async getCities(tenantId: string): Promise<CityWithRegion[]> {
+    const cities = Array.from(this.cities.values()).filter((c) => c.tenantId === tenantId);
+    return cities.map((c) => ({ ...c, region: this.regions.get(c.regionId) }));
+  }
+
+  async getCitiesByRegion(regionId: string): Promise<City[]> {
+    return Array.from(this.cities.values()).filter((c) => c.regionId === regionId);
+  }
+
+  async getCity(id: string): Promise<City | undefined> {
+    return this.cities.get(id);
+  }
+
+  async createCity(city: InsertCity): Promise<City> {
+    const id = randomUUID();
+    const newCity: City = { ...city, id, createdAt: new Date() };
+    this.cities.set(id, newCity);
+    return newCity;
+  }
+
+  async updateCity(id: string, data: Partial<InsertCity>): Promise<City | undefined> {
+    const city = this.cities.get(id);
+    if (!city) return undefined;
+    const updated = { ...city, ...data };
+    this.cities.set(id, updated);
+    return updated;
+  }
+
+  async deleteCity(id: string): Promise<boolean> {
+    return this.cities.delete(id);
+  }
+
+  // RBAC - Permission methods
+  async getPermissions(): Promise<Permission[]> {
+    return Array.from(this.permissions.values());
+  }
+
+  async createPermission(permission: InsertPermission): Promise<Permission> {
+    const id = randomUUID();
+    const newPermission: Permission = { ...permission, id };
+    this.permissions.set(id, newPermission);
+    return newPermission;
+  }
+
+  async getRolePermissions(roleId: string): Promise<Permission[]> {
+    const rolePermIds = Array.from(this.rolePermissions.values())
+      .filter((rp) => rp.roleId === roleId)
+      .map((rp) => rp.permissionId);
+    return Array.from(this.permissions.values()).filter((p) => rolePermIds.includes(p.id));
+  }
+
+  async setRolePermissions(roleId: string, permissionIds: string[]): Promise<void> {
+    // Remove existing permissions for role
+    Array.from(this.rolePermissions.entries())
+      .filter(([, rp]) => rp.roleId === roleId)
+      .forEach(([key]) => this.rolePermissions.delete(key));
+    // Add new permissions
+    permissionIds.forEach((permId) => {
+      const id = randomUUID();
+      this.rolePermissions.set(id, { id, roleId, permissionId: permId, createdAt: new Date() });
+    });
+  }
+
+  // RBAC - Field Permission methods
+  async getFieldPermissions(roleId: string): Promise<FieldPermission[]> {
+    return Array.from(this.fieldPermissions.values()).filter((fp) => fp.roleId === roleId);
+  }
+
+  async setFieldPermissions(roleId: string, permissions: InsertFieldPermission[]): Promise<void> {
+    // Remove existing field permissions for role
+    Array.from(this.fieldPermissions.entries())
+      .filter(([, fp]) => fp.roleId === roleId)
+      .forEach(([key]) => this.fieldPermissions.delete(key));
+    // Add new field permissions
+    permissions.forEach((fp) => {
+      const id = randomUUID();
+      this.fieldPermissions.set(id, { ...fp, id, roleId, createdAt: new Date() });
+    });
+  }
+
+  // RBAC - User Management methods
+  async getUsers(tenantId: string): Promise<UserWithDetails[]> {
+    const users = Array.from(this.users.values()).filter((u) => u.tenantId === tenantId);
+    return Promise.all(users.map((u) => this.getUserWithDetails(u.id))) as Promise<UserWithDetails[]>;
+  }
+
+  async getUserWithDetails(id: string): Promise<UserWithDetails | undefined> {
+    const user = this.users.get(id);
+    if (!user) return undefined;
+    
+    const role = user.roleId ? this.roles.get(user.roleId) : undefined;
+    const department = user.departmentId ? this.departments.get(user.departmentId) : undefined;
+    const assignedRegions = await this.getUserRegions(id);
+    const assignedCities = await this.getUserCities(id);
+    const citiesWithRegion = assignedCities.map((c) => ({ ...c, region: this.regions.get(c.regionId) }));
+    
+    return { ...user, role, department, assignedRegions, assignedCities: citiesWithRegion };
+  }
+
+  async updateUser(id: string, data: Partial<InsertUser>): Promise<User | undefined> {
+    const user = this.users.get(id);
+    if (!user) return undefined;
+    const updated = { ...user, ...data };
+    this.users.set(id, updated);
+    return updated;
+  }
+
+  async deleteUser(id: string): Promise<boolean> {
+    return this.users.delete(id);
+  }
+
+  async getUserRegions(userId: string): Promise<Region[]> {
+    const regionIds = Array.from(this.userRegions.values())
+      .filter((ur) => ur.userId === userId)
+      .map((ur) => ur.regionId);
+    return Array.from(this.regions.values()).filter((r) => regionIds.includes(r.id));
+  }
+
+  async setUserRegions(userId: string, regionIds: string[]): Promise<void> {
+    // Remove existing regions for user
+    Array.from(this.userRegions.entries())
+      .filter(([, ur]) => ur.userId === userId)
+      .forEach(([key]) => this.userRegions.delete(key));
+    // Add new regions
+    regionIds.forEach((regionId) => {
+      const id = randomUUID();
+      this.userRegions.set(id, { id, userId, regionId, createdAt: new Date() });
+    });
+  }
+
+  async getUserCities(userId: string): Promise<City[]> {
+    const cityIds = Array.from(this.userCities.values())
+      .filter((uc) => uc.userId === userId)
+      .map((uc) => uc.cityId);
+    return Array.from(this.cities.values()).filter((c) => cityIds.includes(c.id));
+  }
+
+  async setUserCities(userId: string, cityIds: string[]): Promise<void> {
+    // Remove existing cities for user
+    Array.from(this.userCities.entries())
+      .filter(([, uc]) => uc.userId === userId)
+      .forEach(([key]) => this.userCities.delete(key));
+    // Add new cities
+    cityIds.forEach((cityId) => {
+      const id = randomUUID();
+      this.userCities.set(id, { id, userId, cityId, createdAt: new Date() });
+    });
+  }
+
+  async getUserEffectivePermissions(userId: string): Promise<UserEffectivePermissions | undefined> {
+    const user = this.users.get(userId);
+    if (!user) return undefined;
+
+    const role = user.roleId ? this.roles.get(user.roleId) : undefined;
+    const department = user.departmentId ? this.departments.get(user.departmentId) : undefined;
+    const rolePerms = user.roleId ? await this.getRolePermissions(user.roleId) : [];
+    const fieldPerms = user.roleId ? await this.getFieldPermissions(user.roleId) : [];
+    const userRegions = await this.getUserRegions(userId);
+    const userCities = await this.getUserCities(userId);
+
+    return {
+      userId: user.id,
+      roleId: role?.id || "",
+      roleName: role?.name || "user",
+      hierarchyLevel: role?.hierarchyLevel || 0,
+      departmentId: department?.id,
+      departmentName: department?.name,
+      permissions: rolePerms.map((p) => ({ resource: p.resource, action: p.action })),
+      regionIds: userRegions.map((r) => r.id),
+      cityIds: userCities.map((c) => c.id),
+      fieldVisibility: fieldPerms.map((fp) => ({ entity: fp.entity, fieldName: fp.fieldName, visibility: fp.visibility })),
+    };
   }
 }
 

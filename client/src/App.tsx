@@ -5,6 +5,7 @@ import { QueryClientProvider, useQuery, useMutation } from "@tanstack/react-quer
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/lib/theme-provider";
+import { AuthProvider } from "@/lib/use-permissions";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -25,6 +26,7 @@ import DocumentsPage from "@/pages/documents";
 import AlertsPage from "@/pages/alerts";
 import LawyersPage from "@/pages/lawyers";
 import SettingsPage from "@/pages/settings";
+import AdminSettingsPage from "@/pages/admin-settings";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -40,6 +42,7 @@ function Router() {
       <Route path="/alerts" component={AlertsPage} />
       <Route path="/lawyers" component={LawyersPage} />
       <Route path="/settings" component={SettingsPage} />
+      <Route path="/admin-settings" component={AdminSettingsPage} />
       <Route component={NotFound} />
     </Switch>
   );
@@ -162,10 +165,12 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <TooltipProvider>
-          <AppLayout />
-          <Toaster />
-        </TooltipProvider>
+        <AuthProvider>
+          <TooltipProvider>
+            <AppLayout />
+            <Toaster />
+          </TooltipProvider>
+        </AuthProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );
