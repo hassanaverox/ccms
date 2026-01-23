@@ -557,6 +557,45 @@ export async function registerRoutes(
     }
   });
 
+  // Submit approval decision for a lawyer
+  app.post("/api/lawyers/:id/approvals", async (req, res) => {
+    try {
+      const { approvalId, status, remarks, approverName } = req.body;
+      if (!approvalId || !status || !['approved', 'rejected'].includes(status)) {
+        return res.status(400).json({ error: "approvalId and valid status are required" });
+      }
+      
+      const updated = await storage.updateLawyerApproval(approvalId, {
+        status,
+        remarks,
+        approverName,
+      });
+      
+      if (!updated) {
+        return res.status(404).json({ error: "Approval not found" });
+      }
+      
+      // Check if all approvals are complete to update lawyer status
+      const approvals = await storage.getLawyerApprovals(req.params.id);
+      const allApproved = approvals.every(a => a.status === 'approved');
+      const anyRejected = approvals.some(a => a.status === 'rejected');
+      
+      if (allApproved) {
+        await storage.updateLawyer(req.params.id, { 
+          status: 'active',
+          approvalDate: new Date(),
+        });
+      } else if (anyRejected) {
+        await storage.updateLawyer(req.params.id, { status: 'inactive' });
+      }
+      
+      res.json(updated);
+    } catch (error) {
+      console.error("Error submitting lawyer approval:", error);
+      res.status(500).json({ error: "Failed to submit approval" });
+    }
+  });
+
   app.patch("/api/lawyer-approvals/:id", async (req, res) => {
     try {
       const { status, remarks, approverUserId, approverName } = req.body;

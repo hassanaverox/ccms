@@ -208,6 +208,49 @@ export default function LawyersPage() {
     updateMutation.mutate({ id: selectedLawyer.id, data: formData });
   };
 
+  const approvalMutation = useMutation({
+    mutationFn: async ({ lawyerId, approvalId, status, remarks }: { 
+      lawyerId: string; 
+      approvalId: string; 
+      status: 'approved' | 'rejected';
+      remarks?: string;
+    }) => {
+      return apiRequest("POST", `/api/lawyers/${lawyerId}/approvals`, {
+        approvalId,
+        status,
+        remarks,
+        approverName: "Current User",
+      });
+    },
+    onSuccess: async (_, variables) => {
+      // Invalidate and refetch lawyers data
+      await queryClient.invalidateQueries({ queryKey: ["/api/lawyers"] });
+      // Refetch fresh data
+      const result = await queryClient.fetchQuery<LawyerWithDetails[]>({ 
+        queryKey: ["/api/lawyers"],
+        staleTime: 0 
+      });
+      // Update selectedLawyer with fresh data using the lawyerId from the mutation
+      if (result) {
+        const updatedLawyer = result.find(l => l.id === variables.lawyerId);
+        if (updatedLawyer) {
+          setSelectedLawyer(updatedLawyer);
+        }
+      }
+      toast({
+        title: variables.status === 'approved' ? "Approved" : "Rejected",
+        description: `Lawyer has been ${variables.status}.`,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to submit approval decision.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const delistMutation = useMutation({
     mutationFn: async ({ id, reason, remarks }: { id: string; reason: string; remarks: string }) => {
       return apiRequest("POST", `/api/lawyers/${id}/delist`, { 
@@ -787,6 +830,13 @@ export default function LawyersPage() {
 
                   <TabsContent value="approvals" className="pt-4">
                     <div className="space-y-3">
+                      {selectedLawyer.status === 'pending' && (
+                        <div className="p-3 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-md mb-4">
+                          <p className="text-sm text-yellow-800 dark:text-yellow-200">
+                            This lawyer is pending approval. Complete the approval workflow below.
+                          </p>
+                        </div>
+                      )}
                       {selectedLawyer.approvals && selectedLawyer.approvals.length > 0 ? (
                         selectedLawyer.approvals.map((approval: LawyerApproval) => (
                           <div key={approval.id} className="flex items-center gap-3 p-3 border rounded-md">
@@ -796,15 +846,61 @@ export default function LawyersPage() {
                             <div className="flex-1">
                               <p className="font-medium capitalize">{approval.approverAuthority?.replace(/_/g, ' ')}</p>
                               <p className="text-sm text-muted-foreground">
-                                {approval.approverName || 'Awaiting approval'}
+                                {approval.status === 'pending' 
+                                  ? 'Awaiting approval' 
+                                  : `${approval.approverName || 'Unknown'} on ${approval.approvalDate ? new Date(approval.approvalDate).toLocaleDateString() : ''}`
+                                }
                               </p>
+                              {approval.remarks && (
+                                <p className="text-sm text-muted-foreground italic">"{approval.remarks}"</p>
+                              )}
                             </div>
-                            <Badge variant={
-                              approval.status === 'approved' ? 'default' :
-                              approval.status === 'rejected' ? 'destructive' : 'outline'
-                            }>
-                              {approval.status}
-                            </Badge>
+                            {approval.status === 'pending' ? (
+                              <div className="flex gap-2">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="text-green-600 border-green-600 hover:bg-green-50"
+                                  onClick={() => approvalMutation.mutate({
+                                    lawyerId: selectedLawyer.id,
+                                    approvalId: approval.id,
+                                    status: 'approved'
+                                  })}
+                                  disabled={approvalMutation.isPending}
+                                  data-testid={`button-approve-${approval.approverAuthority}`}
+                                >
+                                  {approvalMutation.isPending ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                  ) : (
+                                    <CheckCircle className="h-4 w-4 mr-1" />
+                                  )}
+                                  Approve
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="text-red-600 border-red-600 hover:bg-red-50"
+                                  onClick={() => approvalMutation.mutate({
+                                    lawyerId: selectedLawyer.id,
+                                    approvalId: approval.id,
+                                    status: 'rejected',
+                                    remarks: 'Rejected by approver'
+                                  })}
+                                  disabled={approvalMutation.isPending}
+                                  data-testid={`button-reject-${approval.approverAuthority}`}
+                                >
+                                  <XCircle className="h-4 w-4 mr-1" />
+                                  Reject
+                                </Button>
+                              </div>
+                            ) : (
+                              <Badge variant={
+                                approval.status === 'approved' ? 'default' :
+                                approval.status === 'rejected' ? 'destructive' : 'outline'
+                              }>
+                                {approval.status}
+                              </Badge>
+                            )}
                           </div>
                         ))
                       ) : (
