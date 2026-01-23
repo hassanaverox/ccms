@@ -424,7 +424,8 @@ export async function registerRoutes(
   app.post("/api/lawyers", async (req, res) => {
     try {
       const tenantId = await getDefaultTenantId();
-      const body: Record<string, any> = { ...req.body };
+      const { approvalChain, ...lawyerData } = req.body;
+      const body: Record<string, any> = { ...lawyerData };
       const validation = insertLawyerSchema.omit({ id: true, tenantId: true }).safeParse(body);
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
@@ -433,10 +434,30 @@ export async function registerRoutes(
         ...validation.data,
         tenantId,
       } as any);
+      
+      // Initialize approval workflow with selected users if provided
+      if (approvalChain && Array.isArray(approvalChain) && approvalChain.length > 0) {
+        await storage.initializeLawyerApprovalWorkflowWithUsers(lawyer.id, approvalChain);
+      } else {
+        // Fallback to default role-based workflow
+        await storage.initializeLawyerApprovalWorkflow(lawyer.id);
+      }
+      
       res.status(201).json(lawyer);
     } catch (error) {
       console.error("Error creating lawyer:", error);
       res.status(500).json({ error: "Failed to create lawyer" });
+    }
+  });
+  
+  // Get pending approvals for a specific user
+  app.get("/api/users/:userId/pending-approvals", async (req, res) => {
+    try {
+      const pendingApprovals = await storage.getPendingApprovalsForUser(req.params.userId);
+      res.json(pendingApprovals);
+    } catch (error) {
+      console.error("Error fetching pending approvals:", error);
+      res.status(500).json({ error: "Failed to fetch pending approvals" });
     }
   });
 

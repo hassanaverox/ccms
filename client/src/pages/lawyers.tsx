@@ -59,8 +59,14 @@ import {
 import { formatPKR, cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { LawyerWithDetails, LawyerApproval
-} from "@shared/schema";
+import type { LawyerWithDetails, LawyerApproval, User as UserType } from "@shared/schema";
+import { Trash2 } from "lucide-react";
+
+interface ApprovalChainStep {
+  stepOrder: number;
+  approverUserId: string;
+  stepLabel: string;
+}
 
 const lawyerRegions = [
   { value: "central", label: "Central" },
@@ -132,6 +138,11 @@ export default function LawyersPage() {
   const [formData, setFormData] = useState<LawyerFormData>(emptyFormData);
   const [delistReason, setDelistReason] = useState("");
   const [delistRemarks, setDelistRemarks] = useState("");
+  const [approvalChain, setApprovalChain] = useState<ApprovalChainStep[]>([
+    { stepOrder: 1, approverUserId: "", stepLabel: "Regional Head" },
+    { stepOrder: 2, approverUserId: "", stepLabel: "Legal Head" },
+    { stepOrder: 3, approverUserId: "", stepLabel: "Compliance Head" },
+  ]);
   const { toast } = useToast();
   const [, navigate] = useLocation();
 
@@ -139,8 +150,12 @@ export default function LawyersPage() {
     queryKey: ["/api/lawyers"],
   });
 
+  const { data: users = [] } = useQuery<UserType[]>({
+    queryKey: ["/api/users"],
+  });
+
   const createMutation = useMutation({
-    mutationFn: async (data: LawyerFormData) => {
+    mutationFn: async (data: LawyerFormData & { approvalChain: ApprovalChainStep[] }) => {
       return apiRequest("POST", "/api/lawyers", data);
     },
     onSuccess: () => {
@@ -151,6 +166,12 @@ export default function LawyersPage() {
       });
       setIsAddOpen(false);
       setFormData(emptyFormData);
+      // Reset approval chain with default structure
+      setApprovalChain([
+        { stepOrder: 1, approverUserId: "", stepLabel: "Regional Head" },
+        { stepOrder: 2, approverUserId: "", stepLabel: "Legal Head" },
+        { stepOrder: 3, approverUserId: "", stepLabel: "Compliance Head" },
+      ]);
     },
     onError: () => {
       toast({
@@ -193,7 +214,22 @@ export default function LawyersPage() {
       });
       return;
     }
-    createMutation.mutate(formData);
+    
+    // Validate that all approval steps have assigned users
+    const validApprovalChain = approvalChain.filter(step => step.approverUserId);
+    if (validApprovalChain.length === 0) {
+      toast({
+        title: "Error",
+        description: "Please select at least one approver for the approval workflow.",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    createMutation.mutate({
+      ...formData,
+      approvalChain: validApprovalChain,
+    });
   };
 
   const handleUpdate = () => {
@@ -531,6 +567,87 @@ export default function LawyersPage() {
                     </div>
                   </div>
                 </div>
+
+                <div className="border-t pt-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-sm font-medium">Approval Workflow</p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setApprovalChain([
+                        ...approvalChain,
+                        { 
+                          stepOrder: approvalChain.length + 1, 
+                          approverUserId: "", 
+                          stepLabel: `Approver ${approvalChain.length + 1}` 
+                        }
+                      ])}
+                      data-testid="button-add-approval-step"
+                    >
+                      <Plus className="h-4 w-4 mr-1" />
+                      Add Step
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground mb-3">
+                    Configure who needs to approve this lawyer. Approvals will flow sequentially from top to bottom.
+                  </p>
+                  <div className="space-y-3">
+                    {approvalChain.map((step, index) => (
+                      <div key={index} className="flex items-center gap-2">
+                        <div className="flex items-center justify-center w-6 h-6 rounded-full bg-muted text-xs font-medium">
+                          {step.stepOrder}
+                        </div>
+                        <Input
+                          className="w-32"
+                          placeholder="Step label"
+                          value={step.stepLabel}
+                          onChange={(e) => {
+                            const updated = [...approvalChain];
+                            updated[index].stepLabel = e.target.value;
+                            setApprovalChain(updated);
+                          }}
+                          data-testid={`input-step-label-${index}`}
+                        />
+                        <Select
+                          value={step.approverUserId}
+                          onValueChange={(value) => {
+                            const updated = [...approvalChain];
+                            updated[index].approverUserId = value;
+                            setApprovalChain(updated);
+                          }}
+                        >
+                          <SelectTrigger className="flex-1" data-testid={`select-approver-${index}`}>
+                            <SelectValue placeholder="Select approver" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {users.map((user) => (
+                              <SelectItem key={user.id} value={user.id}>
+                                {user.fullName}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        {approvalChain.length > 1 && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => {
+                              const updated = approvalChain
+                                .filter((_, i) => i !== index)
+                                .map((s, i) => ({ ...s, stepOrder: i + 1 }));
+                              setApprovalChain(updated);
+                            }}
+                            data-testid={`button-remove-step-${index}`}
+                          >
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             </ScrollArea>
             <DialogFooter>
@@ -838,71 +955,94 @@ export default function LawyersPage() {
                         </div>
                       )}
                       {selectedLawyer.approvals && selectedLawyer.approvals.length > 0 ? (
-                        selectedLawyer.approvals.map((approval: LawyerApproval) => (
-                          <div key={approval.id} className="flex items-center gap-3 p-3 border rounded-md">
-                            {approval.status === 'approved' && <CheckCircle className="h-5 w-5 text-green-600" />}
-                            {approval.status === 'rejected' && <XCircle className="h-5 w-5 text-red-600" />}
-                            {approval.status === 'pending' && <Clock className="h-5 w-5 text-yellow-600" />}
-                            <div className="flex-1">
-                              <p className="font-medium capitalize">{approval.approverAuthority?.replace(/_/g, ' ')}</p>
-                              <p className="text-sm text-muted-foreground">
-                                {approval.status === 'pending' 
-                                  ? 'Awaiting approval' 
-                                  : `${approval.approverName || 'Unknown'} on ${approval.approvalDate ? new Date(approval.approvalDate).toLocaleDateString() : ''}`
-                                }
-                              </p>
-                              {approval.remarks && (
-                                <p className="text-sm text-muted-foreground italic">"{approval.remarks}"</p>
-                              )}
-                            </div>
-                            {approval.status === 'pending' ? (
-                              <div className="flex gap-2">
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="text-green-600 border-green-600 hover:bg-green-50"
-                                  onClick={() => approvalMutation.mutate({
-                                    lawyerId: selectedLawyer.id,
-                                    approvalId: approval.id,
-                                    status: 'approved'
-                                  })}
-                                  disabled={approvalMutation.isPending}
-                                  data-testid={`button-approve-${approval.approverAuthority}`}
-                                >
-                                  {approvalMutation.isPending ? (
-                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                  ) : (
-                                    <CheckCircle className="h-4 w-4 mr-1" />
+                        selectedLawyer.approvals
+                          .sort((a, b) => a.stepOrder - b.stepOrder)
+                          .map((approval: LawyerApproval, index: number, allApprovals: LawyerApproval[]) => {
+                            const previousApprovals = allApprovals.slice(0, index);
+                            const allPreviousApproved = previousApprovals.every(a => a.status === 'approved');
+                            const isCurrentStep = approval.status === 'pending' && allPreviousApproved;
+                            const isWaitingForPrevious = approval.status === 'pending' && !allPreviousApproved;
+                            
+                            return (
+                              <div key={approval.id} className={cn(
+                                "flex items-center gap-3 p-3 border rounded-md",
+                                isCurrentStep && "border-primary bg-primary/5",
+                                isWaitingForPrevious && "opacity-60"
+                              )}>
+                                <div className="flex items-center justify-center w-6 h-6 rounded-full bg-muted text-xs font-medium">
+                                  {approval.stepOrder}
+                                </div>
+                                {approval.status === 'approved' && <CheckCircle className="h-5 w-5 text-green-600" />}
+                                {approval.status === 'rejected' && <XCircle className="h-5 w-5 text-red-600" />}
+                                {approval.status === 'pending' && <Clock className="h-5 w-5 text-yellow-600" />}
+                                <div className="flex-1">
+                                  <p className="font-medium capitalize">{approval.approverAuthority?.replace(/_/g, ' ')}</p>
+                                  <p className="text-sm text-muted-foreground">
+                                    {approval.status === 'pending' 
+                                      ? (isWaitingForPrevious 
+                                          ? `Waiting for previous approval • Assigned to: ${approval.approverName || 'Pending assignment'}` 
+                                          : `Ready for approval • Assigned to: ${approval.approverName || 'Pending assignment'}`
+                                        )
+                                      : `${approval.approverName || 'Unknown'} on ${approval.approvalDate ? new Date(approval.approvalDate).toLocaleDateString() : ''}`
+                                    }
+                                  </p>
+                                  {approval.remarks && (
+                                    <p className="text-sm text-muted-foreground italic">"{approval.remarks}"</p>
                                   )}
-                                  Approve
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="text-red-600 border-red-600 hover:bg-red-50"
-                                  onClick={() => approvalMutation.mutate({
-                                    lawyerId: selectedLawyer.id,
-                                    approvalId: approval.id,
-                                    status: 'rejected',
-                                    remarks: 'Rejected by approver'
-                                  })}
-                                  disabled={approvalMutation.isPending}
-                                  data-testid={`button-reject-${approval.approverAuthority}`}
-                                >
-                                  <XCircle className="h-4 w-4 mr-1" />
-                                  Reject
-                                </Button>
+                                </div>
+                                {approval.status === 'pending' && isCurrentStep ? (
+                                  <div className="flex gap-2">
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      className="text-green-600 border-green-600 hover:bg-green-50"
+                                      onClick={() => approvalMutation.mutate({
+                                        lawyerId: selectedLawyer.id,
+                                        approvalId: approval.id,
+                                        status: 'approved'
+                                      })}
+                                      disabled={approvalMutation.isPending}
+                                      data-testid={`button-approve-${approval.approverAuthority}`}
+                                    >
+                                      {approvalMutation.isPending ? (
+                                        <Loader2 className="h-4 w-4 animate-spin" />
+                                      ) : (
+                                        <CheckCircle className="h-4 w-4 mr-1" />
+                                      )}
+                                      Approve
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      className="text-red-600 border-red-600 hover:bg-red-50"
+                                      onClick={() => approvalMutation.mutate({
+                                        lawyerId: selectedLawyer.id,
+                                        approvalId: approval.id,
+                                        status: 'rejected',
+                                        remarks: 'Rejected by approver'
+                                      })}
+                                      disabled={approvalMutation.isPending}
+                                      data-testid={`button-reject-${approval.approverAuthority}`}
+                                    >
+                                      <XCircle className="h-4 w-4 mr-1" />
+                                      Reject
+                                    </Button>
+                                  </div>
+                                ) : approval.status === 'pending' && isWaitingForPrevious ? (
+                                  <Badge variant="outline" className="text-muted-foreground">
+                                    Waiting
+                                  </Badge>
+                                ) : (
+                                  <Badge variant={
+                                    approval.status === 'approved' ? 'default' :
+                                    approval.status === 'rejected' ? 'destructive' : 'outline'
+                                  }>
+                                    {approval.status}
+                                  </Badge>
+                                )}
                               </div>
-                            ) : (
-                              <Badge variant={
-                                approval.status === 'approved' ? 'default' :
-                                approval.status === 'rejected' ? 'destructive' : 'outline'
-                              }>
-                                {approval.status}
-                              </Badge>
-                            )}
-                          </div>
-                        ))
+                            );
+                          })
                       ) : (
                         <p className="text-muted-foreground text-center py-4">No approval workflow configured</p>
                       )}

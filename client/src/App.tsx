@@ -25,6 +25,7 @@ import CalendarPage from "@/pages/calendar";
 import DocumentsPage from "@/pages/documents";
 import AlertsPage from "@/pages/alerts";
 import LawyersPage from "@/pages/lawyers";
+import PendingApprovalsPage from "@/pages/pending-approvals";
 import SettingsPage from "@/pages/settings";
 import AdminSettingsPage from "@/pages/admin-settings";
 import NotFound from "@/pages/not-found";
@@ -41,6 +42,7 @@ function Router() {
       <Route path="/documents" component={DocumentsPage} />
       <Route path="/alerts" component={AlertsPage} />
       <Route path="/lawyers" component={LawyersPage} />
+      <Route path="/pending-approvals" component={PendingApprovalsPage} />
       <Route path="/settings" component={SettingsPage} />
       <Route path="/admin-settings" component={AdminSettingsPage} />
       <Route component={NotFound} />

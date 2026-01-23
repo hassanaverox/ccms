@@ -74,6 +74,8 @@ export interface IStorage {
   createLawyerApproval(approval: InsertLawyerApproval): Promise<LawyerApproval>;
   updateLawyerApproval(id: string, data: Partial<InsertLawyerApproval>): Promise<LawyerApproval | undefined>;
   initializeLawyerApprovalWorkflow(lawyerId: string): Promise<LawyerApproval[]>;
+  initializeLawyerApprovalWorkflowWithUsers(lawyerId: string, approvers: Array<{ stepOrder: number; approverUserId: string; stepLabel: string }>): Promise<LawyerApproval[]>;
+  getPendingApprovalsForUser(userId: string): Promise<Array<LawyerApproval & { lawyer: Lawyer }>>;
 
   // Cases
   getCases(tenantId: string): Promise<CaseWithDetails[]>;
@@ -904,6 +906,60 @@ export class MemStorage implements IStorage {
       approvals.push(approval);
     }
     return approvals;
+  }
+
+  async initializeLawyerApprovalWorkflowWithUsers(
+    lawyerId: string, 
+    approvers: Array<{ stepOrder: number; approverUserId: string; stepLabel: string }>
+  ): Promise<LawyerApproval[]> {
+    const approvals: LawyerApproval[] = [];
+    
+    // Sort by stepOrder to ensure correct sequence
+    const sortedApprovers = [...approvers].sort((a, b) => a.stepOrder - b.stepOrder);
+    
+    for (const approver of sortedApprovers) {
+      // Get the user's name for display
+      const user = this.users.get(approver.approverUserId);
+      const approverName = user?.fullName || 'Unknown User';
+      
+      const approval = await this.createLawyerApproval({
+        lawyerId,
+        approverAuthority: approver.stepLabel,
+        approverUserId: approver.approverUserId,
+        approverName,
+        stepOrder: approver.stepOrder,
+        status: 'pending',
+      });
+      approvals.push(approval);
+    }
+    return approvals;
+  }
+
+  async getPendingApprovalsForUser(userId: string): Promise<Array<LawyerApproval & { lawyer: Lawyer }>> {
+    const result: Array<LawyerApproval & { lawyer: Lawyer }> = [];
+    
+    for (const approval of this.lawyerApprovals.values()) {
+      // Check if this approval is for this user and is pending
+      if (approval.approverUserId === userId && approval.status === 'pending') {
+        // Check if it's the next in sequence (all previous approvals must be approved)
+        const allApprovals = Array.from(this.lawyerApprovals.values())
+          .filter(a => a.lawyerId === approval.lawyerId)
+          .sort((a, b) => a.stepOrder - b.stepOrder);
+        
+        // Find if all previous steps are approved
+        const previousApprovals = allApprovals.filter(a => a.stepOrder < approval.stepOrder);
+        const allPreviousApproved = previousApprovals.every(a => a.status === 'approved');
+        
+        if (allPreviousApproved) {
+          const lawyer = this.lawyers.get(approval.lawyerId);
+          if (lawyer) {
+            result.push({ ...approval, lawyer });
+          }
+        }
+      }
+    }
+    
+    return result;
   }
 
   // Case methods

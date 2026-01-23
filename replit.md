@@ -184,27 +184,38 @@ A comprehensive multi-tenant SaaS court case management system designed for Paki
 - **Enhanced Lawyer Schema**: 20+ fields including status, region, CNIC, reference info, expertise, delisting tracking
 - **Lawyer Statuses**: pending (awaiting approval), active, inactive, delisted
 - **Lawyer Regions**: central, north, south, head_office (Pakistani bank regions)
-- **Multi-Authority Approval Workflow**: 3 standard steps (regional_head, legal_head, compliance_head)
+- **Configurable User-Based Approval Workflow**:
+  - Select specific approving users from dropdown during lawyer creation
+  - Default 3 approval steps (Regional Head, Legal Head, Compliance Head) - fully customizable
+  - Add/remove approval steps dynamically with custom labels
+  - Sequential approval flow: Step 1 must approve before Step 2 can act
+  - Each approver sees pending approvals in their "Pending Approvals" page
   - Workflow auto-updates lawyer status to 'active' when all approvals complete
   - Status set to 'inactive' if any approval is rejected
+- **My Pending Approvals Page** (`/pending-approvals`):
+  - Each user sees only approvals assigned to them that are ready for action
+  - Approve/Reject with optional remarks
+  - Shows lawyer details (name, firm, region, specialization)
 - **Delisting Capability**: Delist active lawyers with reason selection and remarks tracking
   - Delisting reasons: performance_issues, compliance_violation, conflict_of_interest, fee_disputes, unavailability, misconduct, client_request, voluntary_exit, other
 - **Lawyer Documents**: Upload documents during onboarding (cnic_copy, bar_council_certificate, degree, experience_letter, reference_letter, other)
 - **UI Features**:
-  - Enhanced onboarding form with all new fields
+  - Enhanced onboarding form with approval chain configuration section
   - Status and region filters on lawyers page
   - Lawyer profile view with tabs (Details, Approval Status, Documents)
+  - Sequential approval display with step numbers and waiting states
   - Delisting dialog with reason selection
 
 #### Lawyer Endpoints
 - `GET /api/lawyers` - List lawyers with approvals and documents
-- `POST /api/lawyers` - Create new lawyer (auto-initializes approval workflow)
+- `POST /api/lawyers` - Create new lawyer with optional approvalChain configuration
 - `PATCH /api/lawyers/:id` - Update lawyer
 - `POST /api/lawyers/:id/delist` - Delist a lawyer with reason
 - `GET /api/lawyers/:id/approvals` - Get approval workflow status
 - `POST /api/lawyers/:id/approvals` - Submit approval decision
 - `GET /api/lawyers/:id/documents` - Get lawyer documents
 - `POST /api/lawyers/:id/documents` - Upload lawyer document
+- `GET /api/users/:userId/pending-approvals` - Get pending approvals for a specific user
 
 ### Admin Settings Page
 - Navigate to `/admin-settings` from sidebar
