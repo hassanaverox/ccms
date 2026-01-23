@@ -7,11 +7,13 @@ A comprehensive multi-tenant SaaS court case management system designed for Paki
 - **Frontend**: React 18 + TypeScript, Vite, TailwindCSS, Shadcn/UI
 - **Backend**: Express.js + TypeScript
 - **Database**: In-memory storage (MemStorage)
+- **File Storage**: Replit Object Storage (Google Cloud Storage backend)
 - **State Management**: TanStack Query v5
 - **Routing**: Wouter
 - **Forms**: React Hook Form + Zod validation
 - **Charts**: Recharts
 - **Icons**: Lucide React
+- **File Upload**: Uppy v5 with presigned URL flow
 
 ## Project Structure
 ```
@@ -225,10 +227,18 @@ A comprehensive multi-tenant SaaS court case management system designed for Paki
 - Field permissions configuration per role
 - Region/city assignment for users
 
+### Document Management with Object Storage
+- **File Upload Flow**: Two-step presigned URL upload
+  1. POST /api/uploads/request-url with file metadata (name, size, contentType)
+  2. PUT directly to presigned URL with file binary
+- **File Serving**: GET /objects/uploads/:objectId serves files from storage
+- **Document Records**: Store filePath (object path), fileName, fileSize, fileType in database
+- **UI Features**: Click-to-upload area, progress indicator, view/download functionality
+
 ## CRUD Implementation
 All pages use TanStack Query for data fetching with useMutation for create/update operations:
-- **Lawyers**: Create lawyers via dialog with form validation
-- **Documents**: Upload documents with case selection
+- **Lawyers**: Create lawyers via dialog with configurable approval chain
+- **Documents**: Upload actual files to cloud storage with case selection
 - **Case Notes**: Add notes from case detail page
 - **Alerts**: Mark as read/dismissed via mutations
 All mutations invalidate relevant query cache and show toast notifications for success/error
