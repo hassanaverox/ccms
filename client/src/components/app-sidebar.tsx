@@ -6,9 +6,7 @@ import {
   FileText,
   Bell,
   Settings,
-  Users,
   Scale,
-  ChevronRight,
   Shield,
 } from "lucide-react";
 import averoxLogo from "@assets/averox_logo_origingal_file_1768895505113.png";
@@ -26,10 +24,8 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { TenantSwitcher } from "@/components/tenant-switcher";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
-import type { Tenant } from "@shared/schema";
 
 const mainNavItems = [
   { title: "Dashboard", icon: LayoutDashboard, href: "/" },
@@ -45,13 +41,7 @@ const managementItems = [
   { title: "Admin Settings", icon: Shield, href: "/admin-settings" },
 ];
 
-interface AppSidebarProps {
-  tenants: Tenant[];
-  currentTenant: Tenant | null;
-  onTenantChange: (tenant: Tenant) => void;
-}
-
-export function AppSidebar({ tenants, currentTenant, onTenantChange }: AppSidebarProps) {
+export function AppSidebar() {
   const [location] = useLocation();
   const { state } = useSidebar();
   const isCollapsed = state === "collapsed";
@@ -61,7 +51,7 @@ export function AppSidebar({ tenants, currentTenant, onTenantChange }: AppSideba
       <SidebarHeader className="border-b border-sidebar-border">
         <div className={cn("p-2", isCollapsed && "p-1")}>
           {!isCollapsed && (
-            <div className="flex flex-col items-center gap-1 px-2 mb-3">
+            <div className="flex flex-col items-center gap-1 px-2">
               <img 
                 src={averoxLogo} 
                 alt="Averox" 
@@ -71,7 +61,7 @@ export function AppSidebar({ tenants, currentTenant, onTenantChange }: AppSideba
             </div>
           )}
           {isCollapsed && (
-            <div className="flex justify-center mb-2">
+            <div className="flex justify-center">
               <img 
                 src={averoxLogo} 
                 alt="Averox" 
@@ -79,12 +69,6 @@ export function AppSidebar({ tenants, currentTenant, onTenantChange }: AppSideba
               />
             </div>
           )}
-          <TenantSwitcher
-            tenants={tenants}
-            currentTenant={currentTenant}
-            onSelect={onTenantChange}
-            collapsed={isCollapsed}
-          />
         </div>
       </SidebarHeader>
 
