@@ -140,7 +140,7 @@ function UsersTab() {
   });
 
   const createMutation = useMutation({
-    mutationFn: async (data: any) => apiRequest("/api/users", { method: "POST", body: JSON.stringify(data) }),
+    mutationFn: async (data: any) => apiRequest("POST", "/api/users", data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/users"] });
       toast({ title: "User created successfully" });
@@ -150,7 +150,7 @@ function UsersTab() {
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: any }) => 
-      apiRequest(`/api/users/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+      apiRequest("PATCH", `/api/users/${id}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/users"] });
       toast({ title: "User updated successfully" });
@@ -160,18 +160,18 @@ function UsersTab() {
 
   const updateRegionsMutation = useMutation({
     mutationFn: async ({ userId, regionIds }: { userId: string; regionIds: string[] }) =>
-      apiRequest(`/api/users/${userId}/regions`, { method: "PUT", body: JSON.stringify({ regionIds }) }),
+      apiRequest("PUT", `/api/users/${userId}/regions`, { regionIds }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/users"] }),
   });
 
   const updateCitiesMutation = useMutation({
     mutationFn: async ({ userId, cityIds }: { userId: string; cityIds: string[] }) =>
-      apiRequest(`/api/users/${userId}/cities`, { method: "PUT", body: JSON.stringify({ cityIds }) }),
+      apiRequest("PUT", `/api/users/${userId}/cities`, { cityIds }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/users"] }),
   });
 
   const deleteMutation = useMutation({
-    mutationFn: async (id: string) => apiRequest(`/api/users/${id}`, { method: "DELETE" }),
+    mutationFn: async (id: string) => apiRequest("DELETE", `/api/users/${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/users"] });
       toast({ title: "User deleted" });
@@ -444,7 +444,7 @@ function RolesTab() {
   const { data: allPermissions = [] } = useQuery<Permission[]>({ queryKey: ["/api/permissions"] });
 
   const createMutation = useMutation({
-    mutationFn: async (data: any) => apiRequest("/api/roles", { method: "POST", body: JSON.stringify(data) }),
+    mutationFn: async (data: any) => apiRequest("POST", "/api/roles", data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/roles"] });
       toast({ title: "Role created successfully" });
@@ -454,7 +454,7 @@ function RolesTab() {
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: any }) =>
-      apiRequest(`/api/roles/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+      apiRequest("PATCH", `/api/roles/${id}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/roles"] });
       toast({ title: "Role updated successfully" });
@@ -464,21 +464,25 @@ function RolesTab() {
 
   const updatePermissionsMutation = useMutation({
     mutationFn: async ({ roleId, permissionIds }: { roleId: string; permissionIds: string[] }) =>
-      apiRequest(`/api/roles/${roleId}/permissions`, { method: "PUT", body: JSON.stringify({ permissionIds }) }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/roles"] }),
+      apiRequest("PUT", `/api/roles/${roleId}/permissions`, { permissionIds }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/roles"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
+    },
   });
 
   const updateFieldPermissionsMutation = useMutation({
     mutationFn: async ({ roleId, permissions }: { roleId: string; permissions: any[] }) =>
-      apiRequest(`/api/roles/${roleId}/field-permissions`, { method: "PUT", body: JSON.stringify({ permissions }) }),
+      apiRequest("PUT", `/api/roles/${roleId}/field-permissions`, { permissions }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/roles"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
       toast({ title: "Field permissions updated" });
     },
   });
 
   const deleteMutation = useMutation({
-    mutationFn: async (id: string) => apiRequest(`/api/roles/${id}`, { method: "DELETE" }),
+    mutationFn: async (id: string) => apiRequest("DELETE", `/api/roles/${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/roles"] });
       toast({ title: "Role deleted" });
@@ -493,7 +497,8 @@ function RolesTab() {
   };
 
   const openEditDialog = async (role: Role) => {
-    const fullRole = await apiRequest(`/api/roles/${role.id}`) as RoleWithPermissions;
+    const res = await fetch(`/api/roles/${role.id}`);
+    const fullRole = await res.json() as RoleWithPermissions;
     setEditingRole(fullRole);
     setFormData({
       name: role.name,
@@ -506,7 +511,8 @@ function RolesTab() {
   };
 
   const openFieldPermDialog = async (role: Role) => {
-    const fullRole = await apiRequest(`/api/roles/${role.id}`) as RoleWithPermissions;
+    const res = await fetch(`/api/roles/${role.id}`);
+    const fullRole = await res.json() as RoleWithPermissions;
     setEditingRole(fullRole);
     setFieldPermissions(
       fullRole.fieldPermissions?.map((fp) => ({
@@ -629,7 +635,7 @@ function RolesTab() {
                 <Input
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  disabled={editingRole?.isSystemRole}
+                  disabled={editingRole?.isSystemRole ?? false}
                   data-testid="input-role-name"
                 />
               </div>
@@ -785,7 +791,7 @@ function DepartmentsTab() {
   const { data: departments = [], isLoading } = useQuery<Department[]>({ queryKey: ["/api/departments"] });
 
   const createMutation = useMutation({
-    mutationFn: async (data: any) => apiRequest("/api/departments", { method: "POST", body: JSON.stringify(data) }),
+    mutationFn: async (data: any) => apiRequest("POST", "/api/departments", data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/departments"] });
       toast({ title: "Department created successfully" });
@@ -795,7 +801,7 @@ function DepartmentsTab() {
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: any }) =>
-      apiRequest(`/api/departments/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+      apiRequest("PATCH", `/api/departments/${id}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/departments"] });
       toast({ title: "Department updated successfully" });
@@ -804,7 +810,7 @@ function DepartmentsTab() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: async (id: string) => apiRequest(`/api/departments/${id}`, { method: "DELETE" }),
+    mutationFn: async (id: string) => apiRequest("DELETE", `/api/departments/${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/departments"] });
       toast({ title: "Department deleted" });
@@ -939,7 +945,7 @@ function RegionsTab() {
   const { data: cities = [], isLoading: loadingCities } = useQuery<CityWithRegion[]>({ queryKey: ["/api/cities"] });
 
   const createRegionMutation = useMutation({
-    mutationFn: async (data: any) => apiRequest("/api/regions", { method: "POST", body: JSON.stringify(data) }),
+    mutationFn: async (data: any) => apiRequest("POST", "/api/regions", data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/regions"] });
       toast({ title: "Region created successfully" });
@@ -949,7 +955,7 @@ function RegionsTab() {
 
   const updateRegionMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: any }) =>
-      apiRequest(`/api/regions/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+      apiRequest("PATCH", `/api/regions/${id}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/regions"] });
       toast({ title: "Region updated successfully" });
@@ -958,7 +964,7 @@ function RegionsTab() {
   });
 
   const deleteRegionMutation = useMutation({
-    mutationFn: async (id: string) => apiRequest(`/api/regions/${id}`, { method: "DELETE" }),
+    mutationFn: async (id: string) => apiRequest("DELETE", `/api/regions/${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/regions"] });
       toast({ title: "Region deleted" });
@@ -966,7 +972,7 @@ function RegionsTab() {
   });
 
   const createCityMutation = useMutation({
-    mutationFn: async (data: any) => apiRequest("/api/cities", { method: "POST", body: JSON.stringify(data) }),
+    mutationFn: async (data: any) => apiRequest("POST", "/api/cities", data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/cities"] });
       toast({ title: "City created successfully" });
@@ -976,7 +982,7 @@ function RegionsTab() {
 
   const updateCityMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: any }) =>
-      apiRequest(`/api/cities/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+      apiRequest("PATCH", `/api/cities/${id}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/cities"] });
       toast({ title: "City updated successfully" });
@@ -985,7 +991,7 @@ function RegionsTab() {
   });
 
   const deleteCityMutation = useMutation({
-    mutationFn: async (id: string) => apiRequest(`/api/cities/${id}`, { method: "DELETE" }),
+    mutationFn: async (id: string) => apiRequest("DELETE", `/api/cities/${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/cities"] });
       toast({ title: "City deleted" });

@@ -179,6 +179,7 @@ A comprehensive multi-tenant SaaS court case management system designed for Paki
 - **Regions & Cities**: Geographic access control (5 Pakistani provinces, 10+ cities)
 - **Field-Level Visibility**: 3 levels (visible, masked, hidden) for sensitive fields
 - **Sensitive Fields**: claimAmount, lawyerFee, lawyerFeePaid, sanctionedAmount, outstandingPrincipal, accountNumber
+- **Super Admin Bypass**: Super Admin role always sees all fields (security by design) - field permissions apply to other roles
 
 ### Lawyer Onboarding & Approval Workflow (2026-01-23)
 - **Enhanced Lawyer Schema**: 20+ fields including status, region, CNIC, reference info, expertise, delisting tracking
