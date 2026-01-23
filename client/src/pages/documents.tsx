@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -34,7 +34,8 @@ import {
   Folder,
   SlidersHorizontal,
   X,
-  Loader2
+  Loader2,
+  CheckCircle2
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { documentCategories } from "@shared/schema";
@@ -67,6 +68,10 @@ export default function DocumentsPage() {
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [docFormData, setDocFormData] = useState<DocumentFormData>(emptyDocFormData);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
   const { data: documents = [], isLoading } = useQuery<Document[]>({
@@ -78,12 +83,13 @@ export default function DocumentsPage() {
   });
 
   const createDocMutation = useMutation({
-    mutationFn: async (data: DocumentFormData) => {
+    mutationFn: async (data: { formData: DocumentFormData; filePath: string; fileName: string; fileSize: number; fileType: string }) => {
       return apiRequest("POST", "/api/documents", {
-        ...data,
-        fileName: `${data.title.toLowerCase().replace(/\s+/g, "_")}.pdf`,
-        fileSize: 100000,
-        fileType: "application/pdf",
+        ...data.formData,
+        fileName: data.fileName,
+        fileSize: data.fileSize,
+        fileType: data.fileType,
+        filePath: data.filePath,
         version: 1,
       });
     },
@@ -95,6 +101,8 @@ export default function DocumentsPage() {
       });
       setIsUploadOpen(false);
       setDocFormData(emptyDocFormData);
+      setSelectedFile(null);
+      setUploadProgress(0);
     },
     onError: () => {
       toast({
@@ -126,17 +134,30 @@ export default function DocumentsPage() {
   });
 
   const handleViewDocument = (doc: Document) => {
-    toast({
-      title: "Document Preview",
-      description: "File storage integration required for viewing documents. This is a metadata record.",
-    });
+    if (doc.filePath) {
+      window.open(doc.filePath, "_blank");
+    } else {
+      toast({
+        title: "Preview unavailable",
+        description: "This document was uploaded before file storage was enabled.",
+      });
+    }
   };
 
   const handleDownloadDocument = (doc: Document) => {
-    toast({
-      title: "Download",
-      description: "File storage integration required for downloads. This is a metadata record.",
-    });
+    if (doc.filePath) {
+      const link = document.createElement("a");
+      link.href = doc.filePath;
+      link.download = doc.fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } else {
+      toast({
+        title: "Download unavailable",
+        description: "This document was uploaded before file storage was enabled.",
+      });
+    }
   };
 
   const handleDeleteDocument = (doc: Document) => {
@@ -145,7 +166,25 @@ export default function DocumentsPage() {
     }
   };
 
-  const handleUpload = () => {
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 10 * 1024 * 1024) {
+        toast({
+          title: "File too large",
+          description: "Maximum file size is 10MB.",
+          variant: "destructive",
+        });
+        return;
+      }
+      setSelectedFile(file);
+      if (!docFormData.title) {
+        setDocFormData({ ...docFormData, title: file.name.replace(/\.[^/.]+$/, "") });
+      }
+    }
+  };
+
+  const handleUpload = async () => {
     if (!docFormData.title.trim()) {
       toast({
         title: "Error",
@@ -162,7 +201,64 @@ export default function DocumentsPage() {
       });
       return;
     }
-    createDocMutation.mutate(docFormData);
+    if (!selectedFile) {
+      toast({
+        title: "Error",
+        description: "Please select a file to upload.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsUploading(true);
+    setUploadProgress(10);
+
+    try {
+      const urlResponse = await fetch("/api/uploads/request-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: selectedFile.name,
+          size: selectedFile.size,
+          contentType: selectedFile.type || "application/octet-stream",
+        }),
+      });
+
+      if (!urlResponse.ok) {
+        throw new Error("Failed to get upload URL");
+      }
+
+      const { uploadURL, objectPath } = await urlResponse.json();
+      setUploadProgress(30);
+
+      const uploadResponse = await fetch(uploadURL, {
+        method: "PUT",
+        body: selectedFile,
+        headers: { "Content-Type": selectedFile.type || "application/octet-stream" },
+      });
+
+      if (!uploadResponse.ok) {
+        throw new Error("Failed to upload file");
+      }
+
+      setUploadProgress(80);
+
+      createDocMutation.mutate({
+        formData: docFormData,
+        filePath: objectPath,
+        fileName: selectedFile.name,
+        fileSize: selectedFile.size,
+        fileType: selectedFile.type || "application/octet-stream",
+      });
+    } catch (error) {
+      toast({
+        title: "Upload failed",
+        description: error instanceof Error ? error.message : "Failed to upload file. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   const filteredDocuments = documents.filter((doc) => {
@@ -255,29 +351,78 @@ export default function DocumentsPage() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>File</Label>
-                <div className="border-2 border-dashed rounded-md p-8 text-center hover-elevate cursor-pointer">
-                  <Upload className="h-8 w-8 mx-auto text-muted-foreground mb-2" />
-                  <p className="text-sm text-muted-foreground">
-                    Drag and drop or click to upload
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    PDF, DOC, DOCX up to 10MB
-                  </p>
+                <Label>File *</Label>
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleFileChange}
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png"
+                  className="hidden"
+                  data-testid="input-file-upload"
+                />
+                <div 
+                  className={cn(
+                    "border-2 border-dashed rounded-md p-8 text-center cursor-pointer transition-colors",
+                    selectedFile ? "border-primary bg-primary/5" : "hover:border-primary/50"
+                  )}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {selectedFile ? (
+                    <div className="flex flex-col items-center gap-2">
+                      <CheckCircle2 className="h-8 w-8 text-primary" />
+                      <p className="text-sm font-medium">{selectedFile.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {(selectedFile.size / 1024).toFixed(1)} KB
+                      </p>
+                      <Button 
+                        variant="ghost" 
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedFile(null);
+                          if (fileInputRef.current) fileInputRef.current.value = "";
+                        }}
+                      >
+                        <X className="h-4 w-4 mr-1" /> Remove
+                      </Button>
+                    </div>
+                  ) : (
+                    <>
+                      <Upload className="h-8 w-8 mx-auto text-muted-foreground mb-2" />
+                      <p className="text-sm text-muted-foreground">
+                        Click to select a file
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        PDF, DOC, DOCX, XLS, JPG, PNG up to 10MB
+                      </p>
+                    </>
+                  )}
                 </div>
+                {isUploading && (
+                  <div className="w-full bg-secondary rounded-full h-2 overflow-hidden">
+                    <div 
+                      className="bg-primary h-2 transition-all duration-300" 
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                  </div>
+                )}
               </div>
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setIsUploadOpen(false)}>
+              <Button variant="outline" onClick={() => {
+                setIsUploadOpen(false);
+                setSelectedFile(null);
+                setDocFormData(emptyDocFormData);
+              }}>
                 Cancel
               </Button>
               <Button 
                 onClick={handleUpload} 
-                disabled={createDocMutation.isPending}
+                disabled={isUploading || createDocMutation.isPending}
                 data-testid="button-confirm-upload"
               >
-                {createDocMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                Upload
+                {(isUploading || createDocMutation.isPending) && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                {isUploading ? "Uploading..." : "Upload"}
               </Button>
             </DialogFooter>
           </DialogContent>

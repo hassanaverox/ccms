@@ -10,11 +10,15 @@ import {
   insertRoleSchema, insertDepartmentSchema, insertRegionSchema, insertCitySchema,
   insertUserSchema, insertFieldPermissionSchema
 } from "@shared/schema";
+import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  // Register object storage routes for file uploads
+  registerObjectStorageRoutes(app);
+  
   // For demo, we'll use a default tenant ID
   const getDefaultTenantId = async () => {
     const tenants = await storage.getTenants();
