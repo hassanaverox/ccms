@@ -180,6 +180,32 @@ A comprehensive multi-tenant SaaS court case management system designed for Paki
 - **Field-Level Visibility**: 3 levels (visible, masked, hidden) for sensitive fields
 - **Sensitive Fields**: claimAmount, lawyerFee, lawyerFeePaid, sanctionedAmount, outstandingPrincipal, accountNumber
 
+### Lawyer Onboarding & Approval Workflow (2026-01-23)
+- **Enhanced Lawyer Schema**: 20+ fields including status, region, CNIC, reference info, expertise, delisting tracking
+- **Lawyer Statuses**: pending (awaiting approval), active, inactive, delisted
+- **Lawyer Regions**: central, north, south, head_office (Pakistani bank regions)
+- **Multi-Authority Approval Workflow**: 3 standard steps (regional_head, legal_head, compliance_head)
+  - Workflow auto-updates lawyer status to 'active' when all approvals complete
+  - Status set to 'inactive' if any approval is rejected
+- **Delisting Capability**: Delist active lawyers with reason selection and remarks tracking
+  - Delisting reasons: performance_issues, compliance_violation, conflict_of_interest, fee_disputes, unavailability, misconduct, client_request, voluntary_exit, other
+- **Lawyer Documents**: Upload documents during onboarding (cnic_copy, bar_council_certificate, degree, experience_letter, reference_letter, other)
+- **UI Features**:
+  - Enhanced onboarding form with all new fields
+  - Status and region filters on lawyers page
+  - Lawyer profile view with tabs (Details, Approval Status, Documents)
+  - Delisting dialog with reason selection
+
+#### Lawyer Endpoints
+- `GET /api/lawyers` - List lawyers with approvals and documents
+- `POST /api/lawyers` - Create new lawyer (auto-initializes approval workflow)
+- `PATCH /api/lawyers/:id` - Update lawyer
+- `POST /api/lawyers/:id/delist` - Delist a lawyer with reason
+- `GET /api/lawyers/:id/approvals` - Get approval workflow status
+- `POST /api/lawyers/:id/approvals` - Submit approval decision
+- `GET /api/lawyers/:id/documents` - Get lawyer documents
+- `POST /api/lawyers/:id/documents` - Upload lawyer document
+
 ### Admin Settings Page
 - Navigate to `/admin-settings` from sidebar
 - 4 tabs: Users, Roles & Permissions, Departments, Regions & Cities

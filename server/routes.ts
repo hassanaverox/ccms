@@ -458,6 +458,166 @@ export async function registerRoutes(
     }
   });
 
+  app.delete("/api/lawyers/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteLawyer(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Lawyer not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting lawyer:", error);
+      res.status(500).json({ error: "Failed to delete lawyer" });
+    }
+  });
+
+  // Lawyer filtering by status
+  app.get("/api/lawyers/status/:status", async (req, res) => {
+    try {
+      const tenantId = await getDefaultTenantId();
+      const lawyers = await storage.getLawyersByStatus(tenantId, req.params.status);
+      res.json(lawyers);
+    } catch (error) {
+      console.error("Error fetching lawyers by status:", error);
+      res.status(500).json({ error: "Failed to fetch lawyers" });
+    }
+  });
+
+  // Lawyer Onboarding - Initialize approval workflow
+  app.post("/api/lawyers/:id/initialize-workflow", async (req, res) => {
+    try {
+      const lawyer = await storage.getLawyer(req.params.id);
+      if (!lawyer) {
+        return res.status(404).json({ error: "Lawyer not found" });
+      }
+      const approvals = await storage.initializeLawyerApprovalWorkflow(req.params.id);
+      res.status(201).json(approvals);
+    } catch (error) {
+      console.error("Error initializing workflow:", error);
+      res.status(500).json({ error: "Failed to initialize approval workflow" });
+    }
+  });
+
+  // Lawyer Documents
+  app.get("/api/lawyers/:id/documents", async (req, res) => {
+    try {
+      const documents = await storage.getLawyerDocuments(req.params.id);
+      res.json(documents);
+    } catch (error) {
+      console.error("Error fetching lawyer documents:", error);
+      res.status(500).json({ error: "Failed to fetch documents" });
+    }
+  });
+
+  app.post("/api/lawyers/:id/documents", async (req, res) => {
+    try {
+      const lawyer = await storage.getLawyer(req.params.id);
+      if (!lawyer) {
+        return res.status(404).json({ error: "Lawyer not found" });
+      }
+      const { documentType, fileName, fileUrl, uploadedBy } = req.body;
+      if (!documentType || !fileName || !fileUrl) {
+        return res.status(400).json({ error: "Missing required fields: documentType, fileName, fileUrl" });
+      }
+      const doc = await storage.createLawyerDocument({
+        lawyerId: req.params.id,
+        documentType,
+        fileName,
+        fileUrl,
+        uploadedBy,
+      });
+      res.status(201).json(doc);
+    } catch (error) {
+      console.error("Error creating lawyer document:", error);
+      res.status(500).json({ error: "Failed to create document" });
+    }
+  });
+
+  app.delete("/api/lawyer-documents/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteLawyerDocument(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Document not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting lawyer document:", error);
+      res.status(500).json({ error: "Failed to delete document" });
+    }
+  });
+
+  // Lawyer Approvals (Multi-Authority Workflow)
+  app.get("/api/lawyers/:id/approvals", async (req, res) => {
+    try {
+      const approvals = await storage.getLawyerApprovals(req.params.id);
+      res.json(approvals);
+    } catch (error) {
+      console.error("Error fetching lawyer approvals:", error);
+      res.status(500).json({ error: "Failed to fetch approvals" });
+    }
+  });
+
+  app.patch("/api/lawyer-approvals/:id", async (req, res) => {
+    try {
+      const { status, remarks, approverUserId, approverName } = req.body;
+      if (!status || !['approved', 'rejected'].includes(status)) {
+        return res.status(400).json({ error: "Invalid status. Must be 'approved' or 'rejected'" });
+      }
+      const updated = await storage.updateLawyerApproval(req.params.id, {
+        status,
+        remarks,
+        approverUserId,
+        approverName,
+      });
+      if (!updated) {
+        return res.status(404).json({ error: "Approval not found" });
+      }
+      
+      // Check if all approvals are complete to update lawyer status
+      const approvals = await storage.getLawyerApprovals(updated.lawyerId);
+      const allApproved = approvals.every(a => a.status === 'approved');
+      const anyRejected = approvals.some(a => a.status === 'rejected');
+      
+      if (allApproved) {
+        await storage.updateLawyer(updated.lawyerId, { 
+          status: 'active',
+          approvalDate: new Date(),
+        });
+      } else if (anyRejected) {
+        await storage.updateLawyer(updated.lawyerId, { status: 'inactive' });
+      }
+      
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating lawyer approval:", error);
+      res.status(500).json({ error: "Failed to update approval" });
+    }
+  });
+
+  // Lawyer Delisting
+  app.post("/api/lawyers/:id/delist", async (req, res) => {
+    try {
+      const { delistingReason, delistingRemarks } = req.body;
+      if (!delistingReason) {
+        return res.status(400).json({ error: "Delisting reason is required" });
+      }
+      const lawyer = await storage.getLawyer(req.params.id);
+      if (!lawyer) {
+        return res.status(404).json({ error: "Lawyer not found" });
+      }
+      const updated = await storage.updateLawyer(req.params.id, {
+        status: 'delisted',
+        delistingReason,
+        delistingRemarks,
+        delistingDate: new Date(),
+      });
+      res.json(updated);
+    } catch (error) {
+      console.error("Error delisting lawyer:", error);
+      res.status(500).json({ error: "Failed to delist lawyer" });
+    }
+  });
+
   // Alerts
   app.get("/api/alerts", async (req, res) => {
     try {

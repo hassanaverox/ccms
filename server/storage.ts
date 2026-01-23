@@ -4,6 +4,9 @@ import type {
   Tenant, InsertTenant,
   Court, InsertCourt,
   Lawyer, InsertLawyer,
+  LawyerDocument, InsertLawyerDocument,
+  LawyerApproval, InsertLawyerApproval,
+  LawyerWithDetails,
   Case, InsertCase,
   CaseParty, InsertCaseParty,
   Hearing, InsertHearing,
@@ -54,10 +57,23 @@ export interface IStorage {
   findOrCreateCourt(tier: string, city: string): Promise<Court>;
 
   // Lawyers
-  getLawyers(tenantId: string): Promise<Lawyer[]>;
-  getLawyer(id: string): Promise<Lawyer | undefined>;
+  getLawyers(tenantId: string): Promise<LawyerWithDetails[]>;
+  getLawyersByStatus(tenantId: string, status: string): Promise<LawyerWithDetails[]>;
+  getLawyer(id: string): Promise<LawyerWithDetails | undefined>;
   createLawyer(lawyer: InsertLawyer): Promise<Lawyer>;
   updateLawyer(id: string, data: Partial<InsertLawyer>): Promise<Lawyer | undefined>;
+  deleteLawyer(id: string): Promise<boolean>;
+
+  // Lawyer Documents
+  getLawyerDocuments(lawyerId: string): Promise<LawyerDocument[]>;
+  createLawyerDocument(doc: InsertLawyerDocument): Promise<LawyerDocument>;
+  deleteLawyerDocument(id: string): Promise<boolean>;
+
+  // Lawyer Approvals (Multi-Authority Workflow)
+  getLawyerApprovals(lawyerId: string): Promise<LawyerApproval[]>;
+  createLawyerApproval(approval: InsertLawyerApproval): Promise<LawyerApproval>;
+  updateLawyerApproval(id: string, data: Partial<InsertLawyerApproval>): Promise<LawyerApproval | undefined>;
+  initializeLawyerApprovalWorkflow(lawyerId: string): Promise<LawyerApproval[]>;
 
   // Cases
   getCases(tenantId: string): Promise<CaseWithDetails[]>;
@@ -206,6 +222,8 @@ export class MemStorage implements IStorage {
   private fieldPermissions: Map<string, FieldPermission>;
   private userRegions: Map<string, UserRegion>;
   private userCities: Map<string, UserCity>;
+  private lawyerDocuments: Map<string, LawyerDocument>;
+  private lawyerApprovals: Map<string, LawyerApproval>;
 
   constructor() {
     this.users = new Map();
@@ -233,6 +251,8 @@ export class MemStorage implements IStorage {
     this.fieldPermissions = new Map();
     this.userRegions = new Map();
     this.userCities = new Map();
+    this.lawyerDocuments = new Map();
+    this.lawyerApprovals = new Map();
 
     this.seedData();
   }
@@ -274,18 +294,30 @@ export class MemStorage implements IStorage {
 
     // Seed Lawyers
     const lawyerData: InsertLawyer[] = [
-      { tenantId: defaultTenantId, name: "Adv. Zafar Ali Khan", firm: "Khan & Associates", phone: "0321-1234567", email: "zafar@khanlaw.pk", specialization: "Banking & Finance Law", barCouncilId: "KBC-2015-1234" },
-      { tenantId: defaultTenantId, name: "Adv. Fatima Zahra", firm: "Zahra Legal Consultants", phone: "0333-9876543", email: "fatima@zahralegal.pk", specialization: "Corporate Litigation", barCouncilId: "LBC-2012-5678" },
-      { tenantId: defaultTenantId, name: "Adv. Hamid Khan", firm: "Supreme Law Chambers", phone: "0300-5551234", email: "hamid@slc.pk", specialization: "Constitutional & Supreme Court Practice", barCouncilId: "SCBA-2005-0123" },
-      { tenantId: defaultTenantId, name: "Adv. Ayesha Siddiqui", firm: "Siddiqui & Partners", phone: "0312-7778889", email: "ayesha@siddiquilaw.pk", specialization: "Banking Recovery", barCouncilId: "SBC-2018-4567" },
-      { tenantId: defaultTenantId, name: "Adv. Imran Ahmed", firm: "Ahmed & Co. Advocates", phone: "0345-1112223", email: "imran@ahmedco.pk", specialization: "Civil Litigation", barCouncilId: "IBC-2010-8901" },
+      { tenantId: defaultTenantId, name: "Adv. Zafar Ali Khan", firm: "Khan & Associates", phone: "0321-1234567", email: "zafar@khanlaw.pk", specialization: "Banking & Finance Law", barCouncilId: "KBC-2015-1234", status: "active", region: "central", city: "Lahore", expertise: "banking_recovery,civil_litigation", referenceName: "Justice (R) Ahmad Khan", referenceContact: "0300-1234567", cnic: "35201-1234567-1" },
+      { tenantId: defaultTenantId, name: "Adv. Fatima Zahra", firm: "Zahra Legal Consultants", phone: "0333-9876543", email: "fatima@zahralegal.pk", specialization: "Corporate Litigation", barCouncilId: "LBC-2012-5678", status: "active", region: "south", city: "Karachi", expertise: "corporate_law,contract_law", referenceName: "Barrister Saeed Ahmed", referenceContact: "0321-9876543", cnic: "42201-9876543-2" },
+      { tenantId: defaultTenantId, name: "Adv. Hamid Khan", firm: "Supreme Law Chambers", phone: "0300-5551234", email: "hamid@slc.pk", specialization: "Constitutional & Supreme Court Practice", barCouncilId: "SCBA-2005-0123", status: "active", region: "head_office", city: "Islamabad", expertise: "constitutional_law,banking_recovery", referenceName: "Sr. Adv. Malik Hassan", referenceContact: "0345-5551234", cnic: "61101-5551234-3" },
+      { tenantId: defaultTenantId, name: "Adv. Ayesha Siddiqui", firm: "Siddiqui & Partners", phone: "0312-7778889", email: "ayesha@siddiquilaw.pk", specialization: "Banking Recovery", barCouncilId: "SBC-2018-4567", status: "active", region: "south", city: "Karachi", expertise: "banking_recovery,property_disputes", referenceName: "Adv. Nadeem Siddiqui", referenceContact: "0300-7778889", cnic: "42101-7778889-4" },
+      { tenantId: defaultTenantId, name: "Adv. Imran Ahmed", firm: "Ahmed & Co. Advocates", phone: "0345-1112223", email: "imran@ahmedco.pk", specialization: "Civil Litigation", barCouncilId: "IBC-2010-8901", status: "pending", region: "north", city: "Peshawar", expertise: "civil_litigation,contract_law", referenceName: "Justice (R) Farooq Shah", referenceContact: "0333-1112223", cnic: "17301-1112223-5" },
     ];
     const lawyerIds: string[] = [];
     lawyerData.forEach((l) => {
       const id = randomUUID();
       lawyerIds.push(id);
-      this.lawyers.set(id, { ...l, id });
+      const now = new Date();
+      this.lawyers.set(id, { 
+        ...l, 
+        id, 
+        createdAt: now, 
+        updatedAt: now, 
+        onboardingDate: now,
+        approvalDate: l.status === 'active' ? now : null,
+      });
     });
+    
+    // Create approval workflow for pending lawyers
+    const pendingLawyerId = lawyerIds[4]; // Adv. Imran Ahmed is pending
+    this.initializeLawyerApprovalWorkflow(pendingLawyerId);
 
     // Seed Cases
     const caseData: Array<InsertCase & { parties: InsertCaseParty[], hearings: InsertHearing[], documents: InsertDocument[], notes: InsertCaseNote[] }> = [
@@ -745,17 +777,57 @@ export class MemStorage implements IStorage {
   }
 
   // Lawyer methods
-  async getLawyers(tenantId: string): Promise<Lawyer[]> {
-    return Array.from(this.lawyers.values()).filter((l) => l.tenantId === tenantId);
+  private async enrichLawyer(lawyer: Lawyer): Promise<LawyerWithDetails> {
+    const documents = await this.getLawyerDocuments(lawyer.id);
+    const approvals = await this.getLawyerApprovals(lawyer.id);
+    const cases = Array.from(this.cases.values()).filter(c => c.lawyerId === lawyer.id);
+    const activeCases = cases.filter(c => c.status !== 'closed' && c.status !== 'decided').length;
+    const totalFees = cases.reduce((sum, c) => sum + parseFloat(c.lawyerFee?.toString() || '0'), 0);
+    const pendingFees = cases.reduce((sum, c) => {
+      const fee = parseFloat(c.lawyerFee?.toString() || '0');
+      const paid = parseFloat(c.lawyerFeePaid?.toString() || '0');
+      return sum + (fee - paid);
+    }, 0);
+
+    return {
+      ...lawyer,
+      documents,
+      approvals,
+      activeCases,
+      totalFees,
+      pendingFees,
+    };
   }
 
-  async getLawyer(id: string): Promise<Lawyer | undefined> {
-    return this.lawyers.get(id);
+  async getLawyers(tenantId: string): Promise<LawyerWithDetails[]> {
+    const lawyers = Array.from(this.lawyers.values()).filter((l) => l.tenantId === tenantId);
+    return Promise.all(lawyers.map(l => this.enrichLawyer(l)));
+  }
+
+  async getLawyersByStatus(tenantId: string, status: string): Promise<LawyerWithDetails[]> {
+    const lawyers = Array.from(this.lawyers.values()).filter((l) => 
+      l.tenantId === tenantId && l.status === status
+    );
+    return Promise.all(lawyers.map(l => this.enrichLawyer(l)));
+  }
+
+  async getLawyer(id: string): Promise<LawyerWithDetails | undefined> {
+    const lawyer = this.lawyers.get(id);
+    if (!lawyer) return undefined;
+    return this.enrichLawyer(lawyer);
   }
 
   async createLawyer(lawyer: InsertLawyer): Promise<Lawyer> {
     const id = randomUUID();
-    const newLawyer: Lawyer = { ...lawyer, id };
+    const now = new Date();
+    const newLawyer: Lawyer = { 
+      ...lawyer, 
+      id, 
+      status: lawyer.status || 'pending',
+      createdAt: now,
+      updatedAt: now,
+      onboardingDate: now,
+    };
     this.lawyers.set(id, newLawyer);
     return newLawyer;
   }
@@ -763,9 +835,75 @@ export class MemStorage implements IStorage {
   async updateLawyer(id: string, data: Partial<InsertLawyer>): Promise<Lawyer | undefined> {
     const lawyer = this.lawyers.get(id);
     if (!lawyer) return undefined;
-    const updated = { ...lawyer, ...data };
+    const updated = { ...lawyer, ...data, updatedAt: new Date() };
     this.lawyers.set(id, updated);
     return updated;
+  }
+
+  async deleteLawyer(id: string): Promise<boolean> {
+    return this.lawyers.delete(id);
+  }
+
+  // Lawyer Document methods
+  async getLawyerDocuments(lawyerId: string): Promise<LawyerDocument[]> {
+    return Array.from(this.lawyerDocuments.values()).filter(d => d.lawyerId === lawyerId);
+  }
+
+  async createLawyerDocument(doc: InsertLawyerDocument): Promise<LawyerDocument> {
+    const id = randomUUID();
+    const newDoc: LawyerDocument = { ...doc, id, uploadedAt: new Date() };
+    this.lawyerDocuments.set(id, newDoc);
+    return newDoc;
+  }
+
+  async deleteLawyerDocument(id: string): Promise<boolean> {
+    return this.lawyerDocuments.delete(id);
+  }
+
+  // Lawyer Approval methods (Multi-Authority Workflow)
+  async getLawyerApprovals(lawyerId: string): Promise<LawyerApproval[]> {
+    return Array.from(this.lawyerApprovals.values())
+      .filter(a => a.lawyerId === lawyerId)
+      .sort((a, b) => a.stepOrder - b.stepOrder);
+  }
+
+  async createLawyerApproval(approval: InsertLawyerApproval): Promise<LawyerApproval> {
+    const id = randomUUID();
+    const newApproval: LawyerApproval = { ...approval, id, createdAt: new Date() };
+    this.lawyerApprovals.set(id, newApproval);
+    return newApproval;
+  }
+
+  async updateLawyerApproval(id: string, data: Partial<InsertLawyerApproval>): Promise<LawyerApproval | undefined> {
+    const approval = this.lawyerApprovals.get(id);
+    if (!approval) return undefined;
+    const updated = { ...approval, ...data };
+    if (data.status === 'approved' || data.status === 'rejected') {
+      updated.approvalDate = new Date();
+    }
+    this.lawyerApprovals.set(id, updated);
+    return updated;
+  }
+
+  async initializeLawyerApprovalWorkflow(lawyerId: string): Promise<LawyerApproval[]> {
+    // Standard approval workflow: Regional Head -> Legal Head -> Compliance Head
+    const approvalSteps = [
+      { authority: 'regional_head', order: 1 },
+      { authority: 'legal_head', order: 2 },
+      { authority: 'compliance_head', order: 3 },
+    ];
+
+    const approvals: LawyerApproval[] = [];
+    for (const step of approvalSteps) {
+      const approval = await this.createLawyerApproval({
+        lawyerId,
+        approverAuthority: step.authority,
+        stepOrder: step.order,
+        status: 'pending',
+      });
+      approvals.push(approval);
+    }
+    return approvals;
   }
 
   // Case methods

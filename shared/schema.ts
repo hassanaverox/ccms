@@ -56,6 +56,22 @@ export const milestoneTypes = [
   "judgment", "execution", "recovery", "final_settlement"
 ] as const;
 
+// Lawyer Management Enums
+export const lawyerStatuses = ["pending", "active", "inactive", "delisted"] as const;
+export const lawyerRegions = ["central", "north", "south", "head_office"] as const;
+export const lawyerExpertise = [
+  "banking_recovery", "civil_litigation", "corporate_law", "criminal_law",
+  "property_disputes", "contract_law", "employment_law", "tax_law", "constitutional_law"
+] as const;
+export const approvalStatuses = ["pending", "approved", "rejected"] as const;
+export const approverAuthorities = [
+  "regional_head", "legal_head", "compliance_head", "management_committee", "ceo"
+] as const;
+export const delistingReasons = [
+  "performance_issues", "compliance_violation", "conflict_of_interest", 
+  "fee_disputes", "unavailability", "misconduct", "client_request", "voluntary_exit", "other"
+] as const;
+
 export type CourtTier = typeof courtTiers[number];
 export type CaseStatus = typeof caseStatuses[number];
 export type LitigationStatus = typeof litigationStatuses[number];
@@ -70,6 +86,12 @@ export type CaseStage = typeof caseStages[number];
 export type HearingStatus = typeof hearingStatuses[number];
 export type ExpenseCategory = typeof expenseCategories[number];
 export type MilestoneType = typeof milestoneTypes[number];
+export type LawyerStatus = typeof lawyerStatuses[number];
+export type LawyerRegion = typeof lawyerRegions[number];
+export type LawyerExpertise = typeof lawyerExpertise[number];
+export type ApprovalStatus = typeof approvalStatuses[number];
+export type ApproverAuthority = typeof approverAuthorities[number];
+export type DelistingReason = typeof delistingReasons[number];
 
 // Tenants (Banks)
 export const tenants = pgTable("tenants", {
@@ -242,21 +264,85 @@ export const insertCourtSchema = createInsertSchema(courts).omit({ id: true });
 export type InsertCourt = z.infer<typeof insertCourtSchema>;
 export type Court = typeof courts.$inferSelect;
 
-// Lawyers
+// Lawyers - Enhanced with onboarding, approval workflow, and delisting
 export const lawyers = pgTable("lawyers", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   tenantId: varchar("tenant_id").references(() => tenants.id),
+  // Basic Information
   name: text("name").notNull(),
   firm: text("firm"),
   phone: text("phone"),
   email: text("email"),
-  specialization: text("specialization"),
+  cnic: text("cnic"),
   barCouncilId: text("bar_council_id"),
+  // Reference Information
+  referenceName: text("reference_name"),
+  referenceContact: text("reference_contact"),
+  // Area of expertise (stored as comma-separated for multi-select)
+  expertise: text("expertise"),
+  specialization: text("specialization"),
+  // Region/Location
+  region: text("region").default("central"),
+  city: text("city"),
+  address: text("address"),
+  // Status & Workflow
+  status: text("status").default("pending"),
+  onboardingDate: timestamp("onboarding_date"),
+  approvalDate: timestamp("approval_date"),
+  // Delisting Information
+  delistingReason: text("delisting_reason"),
+  delistingDate: timestamp("delisting_date"),
+  delistingRemarks: text("delisting_remarks"),
+  // Timestamps
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
 });
 
-export const insertLawyerSchema = createInsertSchema(lawyers).omit({ id: true });
+export const insertLawyerSchema = createInsertSchema(lawyers).omit({ id: true, createdAt: true, updatedAt: true });
 export type InsertLawyer = z.infer<typeof insertLawyerSchema>;
 export type Lawyer = typeof lawyers.$inferSelect;
+
+// Lawyer Documents (CNIC, License, Additional Documents)
+export const lawyerDocuments = pgTable("lawyer_documents", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  lawyerId: varchar("lawyer_id").references(() => lawyers.id).notNull(),
+  documentType: text("document_type").notNull(), // cnic, license, additional, delisting_support
+  fileName: text("file_name").notNull(),
+  fileUrl: text("file_url").notNull(),
+  uploadedAt: timestamp("uploaded_at").defaultNow(),
+  uploadedBy: varchar("uploaded_by"),
+});
+
+export const insertLawyerDocumentSchema = createInsertSchema(lawyerDocuments).omit({ id: true, uploadedAt: true });
+export type InsertLawyerDocument = z.infer<typeof insertLawyerDocumentSchema>;
+export type LawyerDocument = typeof lawyerDocuments.$inferSelect;
+
+// Lawyer Approval Workflow (Multi-Authority Approval)
+export const lawyerApprovals = pgTable("lawyer_approvals", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  lawyerId: varchar("lawyer_id").references(() => lawyers.id).notNull(),
+  approverAuthority: text("approver_authority").notNull(), // regional_head, legal_head, compliance_head, management_committee, ceo
+  approverUserId: varchar("approver_user_id"),
+  approverName: text("approver_name"),
+  status: text("status").default("pending"), // pending, approved, rejected
+  remarks: text("remarks"),
+  stepOrder: integer("step_order").notNull().default(1),
+  approvalDate: timestamp("approval_date"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertLawyerApprovalSchema = createInsertSchema(lawyerApprovals).omit({ id: true, createdAt: true });
+export type InsertLawyerApproval = z.infer<typeof insertLawyerApprovalSchema>;
+export type LawyerApproval = typeof lawyerApprovals.$inferSelect;
+
+// Extended Lawyer type with documents and approvals
+export interface LawyerWithDetails extends Lawyer {
+  documents?: LawyerDocument[];
+  approvals?: LawyerApproval[];
+  activeCases?: number;
+  totalFees?: number;
+  pendingFees?: number;
+}
 
 // Cases - Enhanced with claim tracking, workflow stages, and financial fields
 export const cases = pgTable("cases", {
