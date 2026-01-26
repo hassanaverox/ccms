@@ -620,7 +620,7 @@ export default function CaseDetailPage() {
             <UserPlus className="h-4 w-4 mr-2" />
             Reassign
           </Button>
-          <Button data-testid="button-schedule-hearing">
+          <Button onClick={() => setIsHearingDialogOpen(true)} data-testid="button-schedule-hearing">
             <Calendar className="h-4 w-4 mr-2" />
             Schedule Hearing
           </Button>
@@ -741,79 +741,10 @@ export default function CaseDetailPage() {
             <TabsContent value="hearings" className="mt-4 space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-semibold">Hearing Schedule</h3>
-                <Dialog open={isHearingDialogOpen} onOpenChange={setIsHearingDialogOpen}>
-                  <DialogTrigger asChild>
-                    <Button size="sm" data-testid="button-add-hearing">
-                      <Plus className="h-4 w-4 mr-1" />
-                      Add Hearing
-                    </Button>
-                  </DialogTrigger>
-                  <DialogContent>
-                    <DialogHeader>
-                      <DialogTitle>Schedule Hearing</DialogTitle>
-                      <DialogDescription>
-                        Add a new hearing to this case
-                      </DialogDescription>
-                    </DialogHeader>
-                    <div className="space-y-4 py-4">
-                      <div className="space-y-2">
-                        <Label htmlFor="hearing-date">Hearing Date *</Label>
-                        <Input
-                          id="hearing-date"
-                          type="datetime-local"
-                          value={hearingForm.hearingDate}
-                          onChange={(e) => setHearingForm({ ...hearingForm, hearingDate: e.target.value })}
-                          data-testid="input-hearing-date"
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="hearing-purpose">Purpose *</Label>
-                        <Input
-                          id="hearing-purpose"
-                          placeholder="e.g., Arguments on interim relief"
-                          value={hearingForm.purpose}
-                          onChange={(e) => setHearingForm({ ...hearingForm, purpose: e.target.value })}
-                          data-testid="input-hearing-purpose"
-                        />
-                      </div>
-                      <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                          <Label htmlFor="hearing-courtroom">Court Room</Label>
-                          <Input
-                            id="hearing-courtroom"
-                            placeholder="e.g., Court Room 5"
-                            value={hearingForm.courtRoom}
-                            onChange={(e) => setHearingForm({ ...hearingForm, courtRoom: e.target.value })}
-                            data-testid="input-hearing-courtroom"
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label htmlFor="hearing-judge">Judge Name</Label>
-                          <Input
-                            id="hearing-judge"
-                            placeholder="e.g., Justice Rashid Ahmed"
-                            value={hearingForm.judgeName}
-                            onChange={(e) => setHearingForm({ ...hearingForm, judgeName: e.target.value })}
-                            data-testid="input-hearing-judge"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                    <DialogFooter>
-                      <Button variant="outline" onClick={() => setIsHearingDialogOpen(false)}>
-                        Cancel
-                      </Button>
-                      <Button
-                        onClick={handleCreateHearing}
-                        disabled={createHearingMutation.isPending}
-                        data-testid="button-save-hearing"
-                      >
-                        {createHearingMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                        Schedule
-                      </Button>
-                    </DialogFooter>
-                  </DialogContent>
-                </Dialog>
+                <Button size="sm" onClick={() => setIsHearingDialogOpen(true)} data-testid="button-add-hearing">
+                  <Plus className="h-4 w-4 mr-1" />
+                  Add Hearing
+                </Button>
               </div>
               <div className="space-y-3">
                 {currentCase.hearings?.map((hearing) => (
@@ -1806,6 +1737,73 @@ export default function CaseDetailPage() {
             >
               {createCollateralMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Add Collateral
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Schedule Hearing Dialog */}
+      <Dialog open={isHearingDialogOpen} onOpenChange={setIsHearingDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Schedule Hearing</DialogTitle>
+            <DialogDescription>Add a new hearing to this case</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="hearing-date">Hearing Date *</Label>
+              <Input
+                id="hearing-date"
+                type="datetime-local"
+                value={hearingForm.hearingDate}
+                onChange={(e) => setHearingForm({ ...hearingForm, hearingDate: e.target.value })}
+                data-testid="input-hearing-date"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="hearing-purpose">Purpose *</Label>
+              <Input
+                id="hearing-purpose"
+                placeholder="e.g., Arguments on interim relief"
+                value={hearingForm.purpose}
+                onChange={(e) => setHearingForm({ ...hearingForm, purpose: e.target.value })}
+                data-testid="input-hearing-purpose"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="hearing-courtroom">Court Room</Label>
+                <Input
+                  id="hearing-courtroom"
+                  placeholder="e.g., Court Room 5"
+                  value={hearingForm.courtRoom}
+                  onChange={(e) => setHearingForm({ ...hearingForm, courtRoom: e.target.value })}
+                  data-testid="input-hearing-courtroom"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="hearing-judge">Judge Name</Label>
+                <Input
+                  id="hearing-judge"
+                  placeholder="e.g., Justice Rashid Ahmed"
+                  value={hearingForm.judgeName}
+                  onChange={(e) => setHearingForm({ ...hearingForm, judgeName: e.target.value })}
+                  data-testid="input-hearing-judge"
+                />
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsHearingDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleCreateHearing}
+              disabled={createHearingMutation.isPending}
+              data-testid="button-save-hearing"
+            >
+              {createHearingMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Schedule
             </Button>
           </DialogFooter>
         </DialogContent>
