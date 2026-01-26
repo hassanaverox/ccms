@@ -70,11 +70,13 @@ export interface IStorage {
 
   // Lawyer Documents
   getLawyerDocuments(lawyerId: string): Promise<LawyerDocument[]>;
+  getLawyerDocument(id: string): Promise<LawyerDocument | undefined>;
   createLawyerDocument(doc: InsertLawyerDocument): Promise<LawyerDocument>;
   deleteLawyerDocument(id: string): Promise<boolean>;
 
   // Lawyer Approvals (Multi-Authority Workflow)
   getLawyerApprovals(lawyerId: string): Promise<LawyerApproval[]>;
+  getLawyerApproval(id: string): Promise<LawyerApproval | undefined>;
   createLawyerApproval(approval: InsertLawyerApproval): Promise<LawyerApproval>;
   updateLawyerApproval(id: string, data: Partial<InsertLawyerApproval>): Promise<LawyerApproval | undefined>;
   initializeLawyerApprovalWorkflow(lawyerId: string): Promise<LawyerApproval[]>;
@@ -95,12 +97,14 @@ export interface IStorage {
 
   // Hearings
   getHearings(tenantId: string): Promise<HearingWithCase[]>;
+  getHearing(id: string): Promise<Hearing | undefined>;
   getHearingsByCase(caseId: string): Promise<Hearing[]>;
   createHearing(hearing: InsertHearing): Promise<Hearing>;
   updateHearing(id: string, data: Partial<InsertHearing>): Promise<Hearing | undefined>;
 
   // Documents
   getDocuments(tenantId: string): Promise<Document[]>;
+  getDocument(id: string): Promise<Document | undefined>;
   getDocumentsByCase(caseId: string): Promise<Document[]>;
   createDocument(doc: InsertDocument): Promise<Document>;
   deleteDocument(id: string): Promise<boolean>;
@@ -111,29 +115,34 @@ export interface IStorage {
 
   // Alerts
   getAlerts(tenantId: string): Promise<AlertWithDetails[]>;
+  getAlert(id: string): Promise<Alert | undefined>;
   createAlert(alert: InsertAlert): Promise<Alert>;
   updateAlert(id: string, data: Partial<InsertAlert>): Promise<Alert | undefined>;
 
   // Collaterals
   getCollateralsByCase(caseId: string): Promise<Collateral[]>;
+  getCollateral(id: string): Promise<Collateral | undefined>;
   createCollateral(collateral: InsertCollateral): Promise<Collateral>;
   updateCollateral(id: string, data: Partial<InsertCollateral>): Promise<Collateral | undefined>;
   deleteCollateral(id: string): Promise<boolean>;
 
   // Case Expenses
   getExpensesByCase(caseId: string): Promise<CaseExpense[]>;
+  getExpense(id: string): Promise<CaseExpense | undefined>;
   createExpense(expense: InsertCaseExpense): Promise<CaseExpense>;
   updateExpense(id: string, data: Partial<InsertCaseExpense>): Promise<CaseExpense | undefined>;
   deleteExpense(id: string): Promise<boolean>;
 
   // Fee Milestones
   getMilestonesByCase(caseId: string): Promise<FeeMilestone[]>;
+  getMilestone(id: string): Promise<FeeMilestone | undefined>;
   createMilestone(milestone: InsertFeeMilestone): Promise<FeeMilestone>;
   updateMilestone(id: string, data: Partial<InsertFeeMilestone>): Promise<FeeMilestone | undefined>;
   deleteMilestone(id: string): Promise<boolean>;
 
   // Recoveries
   getRecoveriesByCase(caseId: string): Promise<Recovery[]>;
+  getRecovery(id: string): Promise<Recovery | undefined>;
   createRecovery(recovery: InsertRecovery): Promise<Recovery>;
   updateRecovery(id: string, data: Partial<InsertRecovery>): Promise<Recovery | undefined>;
   deleteRecovery(id: string): Promise<boolean>;
@@ -872,6 +881,10 @@ export class MemStorage implements IStorage {
     return Array.from(this.lawyerDocuments.values()).filter(d => d.lawyerId === lawyerId);
   }
 
+  async getLawyerDocument(id: string): Promise<LawyerDocument | undefined> {
+    return this.lawyerDocuments.get(id);
+  }
+
   async createLawyerDocument(doc: InsertLawyerDocument): Promise<LawyerDocument> {
     const id = randomUUID();
     const newDoc: LawyerDocument = { ...doc, id, uploadedAt: new Date() };
@@ -888,6 +901,10 @@ export class MemStorage implements IStorage {
     return Array.from(this.lawyerApprovals.values())
       .filter(a => a.lawyerId === lawyerId)
       .sort((a, b) => a.stepOrder - b.stepOrder);
+  }
+
+  async getLawyerApproval(id: string): Promise<LawyerApproval | undefined> {
+    return this.lawyerApprovals.get(id);
   }
 
   async createLawyerApproval(approval: InsertLawyerApproval): Promise<LawyerApproval> {
@@ -1085,6 +1102,10 @@ export class MemStorage implements IStorage {
     );
   }
 
+  async getHearing(id: string): Promise<Hearing | undefined> {
+    return this.hearings.get(id);
+  }
+
   async getHearingsByCase(caseId: string): Promise<Hearing[]> {
     return Array.from(this.hearings.values())
       .filter((h) => h.caseId === caseId)
@@ -1114,6 +1135,10 @@ export class MemStorage implements IStorage {
         .map((c) => c.id)
     );
     return Array.from(this.documents.values()).filter((d) => caseIds.has(d.caseId));
+  }
+
+  async getDocument(id: string): Promise<Document | undefined> {
+    return this.documents.get(id);
   }
 
   async getDocumentsByCase(caseId: string): Promise<Document[]> {
@@ -1155,6 +1180,10 @@ export class MemStorage implements IStorage {
         return { ...a, case: caseItem, hearing };
       })
     );
+  }
+
+  async getAlert(id: string): Promise<Alert | undefined> {
+    return this.alerts.get(id);
   }
 
   async createAlert(alert: InsertAlert): Promise<Alert> {
@@ -1233,6 +1262,10 @@ export class MemStorage implements IStorage {
     return Array.from(this.collaterals.values()).filter((c) => c.caseId === caseId);
   }
 
+  async getCollateral(id: string): Promise<Collateral | undefined> {
+    return this.collaterals.get(id);
+  }
+
   async createCollateral(collateral: InsertCollateral): Promise<Collateral> {
     const id = randomUUID();
     const newCollateral: Collateral = { ...collateral, id, createdAt: new Date() };
@@ -1257,6 +1290,10 @@ export class MemStorage implements IStorage {
     return Array.from(this.caseExpenses.values())
       .filter((e) => e.caseId === caseId)
       .sort((a, b) => new Date(b.expenseDate).getTime() - new Date(a.expenseDate).getTime());
+  }
+
+  async getExpense(id: string): Promise<CaseExpense | undefined> {
+    return this.caseExpenses.get(id);
   }
 
   async createExpense(expense: InsertCaseExpense): Promise<CaseExpense> {
@@ -1289,6 +1326,10 @@ export class MemStorage implements IStorage {
       });
   }
 
+  async getMilestone(id: string): Promise<FeeMilestone | undefined> {
+    return this.feeMilestones.get(id);
+  }
+
   async createMilestone(milestone: InsertFeeMilestone): Promise<FeeMilestone> {
     const id = randomUUID();
     const newMilestone: FeeMilestone = { ...milestone, id, createdAt: new Date() };
@@ -1313,6 +1354,10 @@ export class MemStorage implements IStorage {
     return Array.from(this.recoveries.values())
       .filter((r) => r.caseId === caseId)
       .sort((a, b) => new Date(b.recoveryDate).getTime() - new Date(a.recoveryDate).getTime());
+  }
+
+  async getRecovery(id: string): Promise<Recovery | undefined> {
+    return this.recoveries.get(id);
   }
 
   async createRecovery(recovery: InsertRecovery): Promise<Recovery> {

@@ -1,4 +1,4 @@
-import type { Express } from "express";
+import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { z } from "zod";
@@ -26,16 +26,103 @@ export async function registerRoutes(
   // Register object storage routes for file uploads
   registerObjectStorageRoutes(app);
   
-  // For demo, we'll use a default tenant ID
-  const getDefaultTenantId = async () => {
-    const tenants = await storage.getTenants();
-    return tenants[0]?.id || "";
+  // Helper to get tenant ID from session (for multi-tenancy)
+  const getSessionTenantId = (req: Request): string | null => {
+    return req.session.tenantId || null;
+  };
+
+  // Helper to require authenticated tenant
+  const requireTenantId = (req: Request, res: Response): string | null => {
+    const tenantId = getSessionTenantId(req);
+    if (!tenantId) {
+      res.status(401).json({ error: "Not authenticated" });
+      return null;
+    }
+    return tenantId;
+  };
+
+  // Helper to verify case belongs to user's tenant
+  const verifyCaseOwnership = async (caseId: string, tenantId: string): Promise<boolean> => {
+    const caseData = await storage.getCase(caseId);
+    return caseData?.tenantId === tenantId;
+  };
+
+  // Helper to verify lawyer belongs to user's tenant
+  const verifyLawyerOwnership = async (lawyerId: string, tenantId: string): Promise<boolean> => {
+    const lawyer = await storage.getLawyer(lawyerId);
+    return lawyer?.tenantId === tenantId;
+  };
+
+  // Helper to verify alert belongs to user's tenant
+  const verifyAlertOwnership = async (alertId: string, tenantId: string): Promise<boolean> => {
+    const alert = await storage.getAlert(alertId);
+    return alert?.tenantId === tenantId;
+  };
+
+  // Helper to verify role belongs to user's tenant
+  const verifyRoleOwnership = async (roleId: string, tenantId: string): Promise<boolean> => {
+    const role = await storage.getRole(roleId);
+    return role?.tenantId === tenantId;
+  };
+
+  // Helper to verify department belongs to user's tenant
+  const verifyDepartmentOwnership = async (deptId: string, tenantId: string): Promise<boolean> => {
+    const dept = await storage.getDepartment(deptId);
+    return dept?.tenantId === tenantId;
+  };
+
+  // Helper to verify region belongs to user's tenant
+  const verifyRegionOwnership = async (regionId: string, tenantId: string): Promise<boolean> => {
+    const region = await storage.getRegion(regionId);
+    return region?.tenantId === tenantId;
+  };
+
+  // Helper to verify city belongs to user's tenant (via region)
+  const verifyCityOwnership = async (cityId: string, tenantId: string): Promise<boolean> => {
+    const city = await storage.getCity(cityId);
+    if (!city) return false;
+    return verifyRegionOwnership(city.regionId, tenantId);
+  };
+
+  // Helper to verify user belongs to user's tenant
+  const verifyUserOwnership = async (userId: string, tenantId: string): Promise<boolean> => {
+    const user = await storage.getUser(userId);
+    return user?.tenantId === tenantId;
+  };
+
+  // Helper to verify collateral belongs to user's tenant (via case)
+  const verifyCollateralOwnership = async (collateralId: string, tenantId: string): Promise<boolean> => {
+    const collateral = await storage.getCollateral(collateralId);
+    if (!collateral) return false;
+    return verifyCaseOwnership(collateral.caseId, tenantId);
+  };
+
+  // Helper to verify expense belongs to user's tenant (via case)
+  const verifyExpenseOwnership = async (expenseId: string, tenantId: string): Promise<boolean> => {
+    const expense = await storage.getExpense(expenseId);
+    if (!expense) return false;
+    return verifyCaseOwnership(expense.caseId, tenantId);
+  };
+
+  // Helper to verify milestone belongs to user's tenant (via case)
+  const verifyMilestoneOwnership = async (milestoneId: string, tenantId: string): Promise<boolean> => {
+    const milestone = await storage.getMilestone(milestoneId);
+    if (!milestone) return false;
+    return verifyCaseOwnership(milestone.caseId, tenantId);
+  };
+
+  // Helper to verify recovery belongs to user's tenant (via case)
+  const verifyRecoveryOwnership = async (recoveryId: string, tenantId: string): Promise<boolean> => {
+    const recovery = await storage.getRecovery(recoveryId);
+    if (!recovery) return false;
+    return verifyCaseOwnership(recovery.caseId, tenantId);
   };
 
   // Dashboard metrics
   app.get("/api/dashboard/metrics", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       const metrics = await storage.getDashboardMetrics(tenantId);
       res.json(metrics);
     } catch (error) {
@@ -329,7 +416,8 @@ export async function registerRoutes(
   // Global Search API
   app.get("/api/search", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       const query = (req.query.q as string || "").toLowerCase().trim();
       
       if (!query || query.length < 2) {
@@ -338,7 +426,7 @@ export async function registerRoutes(
       
       const allCases = await storage.getCases(tenantId);
       const allLawyers = await storage.getLawyers(tenantId);
-      const allHearings = await storage.getHearings();
+      const allHearings = await storage.getHearings(tenantId);
       
       // Search cases
       const matchedCases = allCases.filter(c => 
@@ -397,7 +485,8 @@ export async function registerRoutes(
   // Cases
   app.get("/api/cases", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       const cases = await storage.getCases(tenantId);
       res.json(cases);
     } catch (error) {
@@ -408,9 +497,16 @@ export async function registerRoutes(
 
   app.get("/api/cases/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      
       const caseData = await storage.getCase(req.params.id);
       if (!caseData) {
         return res.status(404).json({ error: "Case not found" });
+      }
+      // Verify case belongs to user's tenant
+      if (caseData.tenantId !== tenantId) {
+        return res.status(403).json({ error: "Access denied" });
       }
       res.json(caseData);
     } catch (error) {
@@ -421,7 +517,8 @@ export async function registerRoutes(
 
   app.post("/api/cases", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       
       // Convert date strings to Date objects before validation
       const body: Record<string, any> = { ...req.body };
@@ -469,6 +566,18 @@ export async function registerRoutes(
 
   app.patch("/api/cases/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      
+      // Verify case belongs to user's tenant
+      const existingCase = await storage.getCase(req.params.id);
+      if (!existingCase) {
+        return res.status(404).json({ error: "Case not found" });
+      }
+      if (existingCase.tenantId !== tenantId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
       // Convert date strings to Date objects before validation
       const body: Record<string, any> = { ...req.body };
       if (body.filingDate) body.filingDate = new Date(body.filingDate);
@@ -521,6 +630,13 @@ export async function registerRoutes(
 
   app.delete("/api/cases/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      
+      if (!await verifyCaseOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
       const deleted = await storage.deleteCase(req.params.id);
       if (!deleted) {
         return res.status(404).json({ error: "Case not found" });
@@ -535,6 +651,11 @@ export async function registerRoutes(
   // Case Parties
   app.get("/api/cases/:id/parties", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyCaseOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const parties = await storage.getCaseParties(req.params.id);
       res.json(parties);
     } catch (error) {
@@ -545,6 +666,11 @@ export async function registerRoutes(
 
   app.post("/api/cases/:id/parties", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyCaseOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const body: Record<string, any> = { ...req.body };
       const validation = insertCasePartySchema.omit({ id: true, caseId: true }).safeParse(body);
       if (!validation.success) {
@@ -564,6 +690,11 @@ export async function registerRoutes(
   // Case Notes
   app.get("/api/cases/:id/notes", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyCaseOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const notes = await storage.getCaseNotes(req.params.id);
       res.json(notes);
     } catch (error) {
@@ -574,6 +705,11 @@ export async function registerRoutes(
 
   app.post("/api/cases/:id/notes", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyCaseOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const body: Record<string, any> = { ...req.body };
       const validation = insertCaseNoteSchema.omit({ id: true, caseId: true, createdAt: true }).safeParse(body);
       if (!validation.success) {
@@ -593,6 +729,11 @@ export async function registerRoutes(
   // Case Reassignments
   app.get("/api/cases/:id/reassignments", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyCaseOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const reassignments = await storage.getReassignmentsByCase(req.params.id);
       res.json(reassignments);
     } catch (error) {
@@ -603,6 +744,11 @@ export async function registerRoutes(
 
   app.post("/api/cases/:id/reassign", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyCaseOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const schema = z.object({
         toLawyerId: z.string().min(1, "New lawyer is required"),
         reason: z.string().min(1, "Reason for reassignment is required"),
@@ -629,7 +775,8 @@ export async function registerRoutes(
   // Hearings
   app.get("/api/hearings", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       const hearings = await storage.getHearings(tenantId);
       res.json(hearings);
     } catch (error) {
@@ -640,6 +787,11 @@ export async function registerRoutes(
 
   app.get("/api/cases/:id/hearings", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyCaseOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const hearings = await storage.getHearingsByCase(req.params.id);
       res.json(hearings);
     } catch (error) {
@@ -650,6 +802,15 @@ export async function registerRoutes(
 
   app.post("/api/hearings", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      
+      // Verify case belongs to tenant
+      const caseId = req.body.caseId;
+      if (caseId && !await verifyCaseOwnership(caseId, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
       // Convert hearingDate string to Date object for validation
       const body: Record<string, any> = { ...req.body };
       if (body.hearingDate) body.hearingDate = new Date(body.hearingDate);
@@ -667,6 +828,18 @@ export async function registerRoutes(
 
   app.patch("/api/hearings/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      
+      // Get hearing and verify its case belongs to tenant
+      const hearing = await storage.getHearing(req.params.id);
+      if (!hearing) {
+        return res.status(404).json({ error: "Hearing not found" });
+      }
+      if (!await verifyCaseOwnership(hearing.caseId, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
       // Convert hearingDate string to Date object if provided
       const body: Record<string, any> = { ...req.body };
       if (body.hearingDate) body.hearingDate = new Date(body.hearingDate);
@@ -688,7 +861,8 @@ export async function registerRoutes(
   // Documents
   app.get("/api/documents", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       const documents = await storage.getDocuments(tenantId);
       res.json(documents);
     } catch (error) {
@@ -699,6 +873,11 @@ export async function registerRoutes(
 
   app.get("/api/cases/:id/documents", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyCaseOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const documents = await storage.getDocumentsByCase(req.params.id);
       res.json(documents);
     } catch (error) {
@@ -709,6 +888,15 @@ export async function registerRoutes(
 
   app.post("/api/documents", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      
+      // Verify case belongs to tenant
+      const caseId = req.body.caseId;
+      if (caseId && !await verifyCaseOwnership(caseId, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
       const body: Record<string, any> = { ...req.body };
       const validation = insertDocumentSchema.omit({ id: true, uploadedAt: true }).safeParse(body);
       if (!validation.success) {
@@ -724,6 +912,18 @@ export async function registerRoutes(
 
   app.delete("/api/documents/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      
+      // Get document and verify its case belongs to tenant
+      const document = await storage.getDocument(req.params.id);
+      if (!document) {
+        return res.status(404).json({ error: "Document not found" });
+      }
+      if (document.caseId && !await verifyCaseOwnership(document.caseId, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
       const deleted = await storage.deleteDocument(req.params.id);
       if (!deleted) {
         return res.status(404).json({ error: "Document not found" });
@@ -738,7 +938,8 @@ export async function registerRoutes(
   // Lawyers
   app.get("/api/lawyers", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       const lawyers = await storage.getLawyers(tenantId);
       res.json(lawyers);
     } catch (error) {
@@ -749,9 +950,15 @@ export async function registerRoutes(
 
   app.get("/api/lawyers/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      
       const lawyer = await storage.getLawyer(req.params.id);
       if (!lawyer) {
         return res.status(404).json({ error: "Lawyer not found" });
+      }
+      if (lawyer.tenantId !== tenantId) {
+        return res.status(403).json({ error: "Access denied" });
       }
       res.json(lawyer);
     } catch (error) {
@@ -762,7 +969,8 @@ export async function registerRoutes(
 
   app.post("/api/lawyers", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       const { approvalChain, ...lawyerData } = req.body;
       const body: Record<string, any> = { ...lawyerData };
       const validation = insertLawyerSchema.omit({ id: true, tenantId: true }).safeParse(body);
@@ -792,6 +1000,15 @@ export async function registerRoutes(
   // Get pending approvals for a specific user
   app.get("/api/users/:userId/pending-approvals", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      
+      // Only allow users to fetch their own pending approvals
+      const sessionUserId = req.session.userId;
+      if (sessionUserId !== req.params.userId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
       const pendingApprovals = await storage.getPendingApprovalsForUser(req.params.userId);
       res.json(pendingApprovals);
     } catch (error) {
@@ -802,6 +1019,12 @@ export async function registerRoutes(
 
   app.patch("/api/lawyers/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyLawyerOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
       const body: Record<string, any> = { ...req.body };
       const validation = insertLawyerSchema.partial().safeParse(body);
       if (!validation.success) {
@@ -820,6 +1043,12 @@ export async function registerRoutes(
 
   app.delete("/api/lawyers/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyLawyerOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
       const deleted = await storage.deleteLawyer(req.params.id);
       if (!deleted) {
         return res.status(404).json({ error: "Lawyer not found" });
@@ -834,7 +1063,8 @@ export async function registerRoutes(
   // Lawyer filtering by status
   app.get("/api/lawyers/status/:status", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       const lawyers = await storage.getLawyersByStatus(tenantId, req.params.status);
       res.json(lawyers);
     } catch (error) {
@@ -861,6 +1091,11 @@ export async function registerRoutes(
   // Lawyer Documents
   app.get("/api/lawyers/:id/documents", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyLawyerOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const documents = await storage.getLawyerDocuments(req.params.id);
       res.json(documents);
     } catch (error) {
@@ -871,9 +1106,14 @@ export async function registerRoutes(
 
   app.post("/api/lawyers/:id/documents", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       const lawyer = await storage.getLawyer(req.params.id);
       if (!lawyer) {
         return res.status(404).json({ error: "Lawyer not found" });
+      }
+      if (lawyer.tenantId !== tenantId) {
+        return res.status(403).json({ error: "Access denied" });
       }
       const { documentType, fileName, fileUrl, uploadedBy } = req.body;
       if (!documentType || !fileName || !fileUrl) {
@@ -895,6 +1135,18 @@ export async function registerRoutes(
 
   app.delete("/api/lawyer-documents/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      
+      // Get the document and verify the lawyer belongs to the tenant
+      const doc = await storage.getLawyerDocument(req.params.id);
+      if (!doc) {
+        return res.status(404).json({ error: "Document not found" });
+      }
+      if (!await verifyLawyerOwnership(doc.lawyerId, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
       const deleted = await storage.deleteLawyerDocument(req.params.id);
       if (!deleted) {
         return res.status(404).json({ error: "Document not found" });
@@ -909,6 +1161,11 @@ export async function registerRoutes(
   // Lawyer Approvals (Multi-Authority Workflow)
   app.get("/api/lawyers/:id/approvals", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyLawyerOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const approvals = await storage.getLawyerApprovals(req.params.id);
       res.json(approvals);
     } catch (error) {
@@ -920,9 +1177,24 @@ export async function registerRoutes(
   // Submit approval decision for a lawyer
   app.post("/api/lawyers/:id/approvals", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyLawyerOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
       const { approvalId, status, remarks, approverName } = req.body;
       if (!approvalId || !status || !['approved', 'rejected'].includes(status)) {
         return res.status(400).json({ error: "approvalId and valid status are required" });
+      }
+      
+      // Verify the approval belongs to the lawyer in the URL (prevent cross-tenant attacks)
+      const existingApproval = await storage.getLawyerApproval(approvalId);
+      if (!existingApproval) {
+        return res.status(404).json({ error: "Approval not found" });
+      }
+      if (existingApproval.lawyerId !== req.params.id) {
+        return res.status(403).json({ error: "Access denied" });
       }
       
       const updated = await storage.updateLawyerApproval(approvalId, {
@@ -958,6 +1230,18 @@ export async function registerRoutes(
 
   app.patch("/api/lawyer-approvals/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      
+      // Get the approval first to verify lawyer ownership
+      const existingApproval = await storage.getLawyerApproval(req.params.id);
+      if (!existingApproval) {
+        return res.status(404).json({ error: "Approval not found" });
+      }
+      if (!await verifyLawyerOwnership(existingApproval.lawyerId, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
       const { status, remarks, approverUserId, approverName } = req.body;
       if (!status || !['approved', 'rejected'].includes(status)) {
         return res.status(400).json({ error: "Invalid status. Must be 'approved' or 'rejected'" });
@@ -996,6 +1280,12 @@ export async function registerRoutes(
   // Lawyer Delisting
   app.post("/api/lawyers/:id/delist", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyLawyerOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
       const { delistingReason, delistingRemarks } = req.body;
       if (!delistingReason) {
         return res.status(400).json({ error: "Delisting reason is required" });
@@ -1020,7 +1310,8 @@ export async function registerRoutes(
   // Alerts
   app.get("/api/alerts", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       const alerts = await storage.getAlerts(tenantId);
       res.json(alerts);
     } catch (error) {
@@ -1031,7 +1322,8 @@ export async function registerRoutes(
 
   app.post("/api/alerts", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       // Convert alertDate string to Date object before validation
       const body: Record<string, any> = { ...req.body };
       if (body.alertDate) body.alertDate = new Date(body.alertDate);
@@ -1052,6 +1344,12 @@ export async function registerRoutes(
 
   app.patch("/api/alerts/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyAlertOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
       // Convert alertDate string to Date object if provided
       const body: Record<string, any> = { ...req.body };
       if (body.alertDate) body.alertDate = new Date(body.alertDate);
@@ -1072,6 +1370,12 @@ export async function registerRoutes(
 
   app.patch("/api/alerts/:id/read", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyAlertOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
       const updated = await storage.updateAlert(req.params.id, { isRead: true });
       if (!updated) {
         return res.status(404).json({ error: "Alert not found" });
@@ -1085,6 +1389,12 @@ export async function registerRoutes(
 
   app.patch("/api/alerts/:id/dismiss", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyAlertOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
       const updated = await storage.updateAlert(req.params.id, { isDismissed: true });
       if (!updated) {
         return res.status(404).json({ error: "Alert not found" });
@@ -1099,6 +1409,11 @@ export async function registerRoutes(
   // Collaterals
   app.get("/api/cases/:id/collaterals", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyCaseOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const collaterals = await storage.getCollateralsByCase(req.params.id);
       res.json(collaterals);
     } catch (error) {
@@ -1109,6 +1424,13 @@ export async function registerRoutes(
 
   app.post("/api/collaterals", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      const caseId = req.body.caseId;
+      if (caseId && !await verifyCaseOwnership(caseId, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
       const body: Record<string, any> = { ...req.body };
       if (body.valuationDate) body.valuationDate = new Date(body.valuationDate);
       const validation = insertCollateralSchema.safeParse(body);
@@ -1125,6 +1447,11 @@ export async function registerRoutes(
 
   app.patch("/api/collaterals/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyCollateralOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const body: Record<string, any> = { ...req.body };
       if (body.valuationDate) body.valuationDate = new Date(body.valuationDate);
       const validation = insertCollateralSchema.partial().safeParse(body);
@@ -1144,6 +1471,11 @@ export async function registerRoutes(
 
   app.delete("/api/collaterals/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyCollateralOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const deleted = await storage.deleteCollateral(req.params.id);
       if (!deleted) {
         return res.status(404).json({ error: "Collateral not found" });
@@ -1158,6 +1490,11 @@ export async function registerRoutes(
   // Case Expenses
   app.get("/api/cases/:id/expenses", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyCaseOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const expenses = await storage.getExpensesByCase(req.params.id);
       res.json(expenses);
     } catch (error) {
@@ -1168,6 +1505,13 @@ export async function registerRoutes(
 
   app.post("/api/expenses", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      const caseId = req.body.caseId;
+      if (caseId && !await verifyCaseOwnership(caseId, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
       const body: Record<string, any> = { ...req.body };
       if (body.expenseDate) body.expenseDate = new Date(body.expenseDate);
       const validation = insertCaseExpenseSchema.safeParse(body);
@@ -1184,6 +1528,11 @@ export async function registerRoutes(
 
   app.patch("/api/expenses/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyExpenseOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const body: Record<string, any> = { ...req.body };
       if (body.expenseDate) body.expenseDate = new Date(body.expenseDate);
       const validation = insertCaseExpenseSchema.partial().safeParse(body);
@@ -1203,6 +1552,11 @@ export async function registerRoutes(
 
   app.delete("/api/expenses/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyExpenseOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const deleted = await storage.deleteExpense(req.params.id);
       if (!deleted) {
         return res.status(404).json({ error: "Expense not found" });
@@ -1217,6 +1571,11 @@ export async function registerRoutes(
   // Fee Milestones
   app.get("/api/cases/:id/milestones", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyCaseOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const milestones = await storage.getMilestonesByCase(req.params.id);
       res.json(milestones);
     } catch (error) {
@@ -1227,6 +1586,13 @@ export async function registerRoutes(
 
   app.post("/api/milestones", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      const caseId = req.body.caseId;
+      if (caseId && !await verifyCaseOwnership(caseId, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
       const body: Record<string, any> = { ...req.body };
       if (body.dueDate) body.dueDate = new Date(body.dueDate);
       if (body.paidDate) body.paidDate = new Date(body.paidDate);
@@ -1244,6 +1610,11 @@ export async function registerRoutes(
 
   app.patch("/api/milestones/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyMilestoneOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const body: Record<string, any> = { ...req.body };
       if (body.dueDate) body.dueDate = new Date(body.dueDate);
       if (body.paidDate) body.paidDate = new Date(body.paidDate);
@@ -1264,6 +1635,11 @@ export async function registerRoutes(
 
   app.delete("/api/milestones/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyMilestoneOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const deleted = await storage.deleteMilestone(req.params.id);
       if (!deleted) {
         return res.status(404).json({ error: "Milestone not found" });
@@ -1278,6 +1654,11 @@ export async function registerRoutes(
   // Recoveries
   app.get("/api/cases/:id/recoveries", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyCaseOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const recoveries = await storage.getRecoveriesByCase(req.params.id);
       res.json(recoveries);
     } catch (error) {
@@ -1288,6 +1669,13 @@ export async function registerRoutes(
 
   app.post("/api/recoveries", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      const caseId = req.body.caseId;
+      if (caseId && !await verifyCaseOwnership(caseId, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
       const body: Record<string, any> = { ...req.body };
       if (body.recoveryDate) body.recoveryDate = new Date(body.recoveryDate);
       const validation = insertRecoverySchema.safeParse(body);
@@ -1304,6 +1692,11 @@ export async function registerRoutes(
 
   app.patch("/api/recoveries/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyRecoveryOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const body: Record<string, any> = { ...req.body };
       if (body.recoveryDate) body.recoveryDate = new Date(body.recoveryDate);
       const validation = insertRecoverySchema.partial().safeParse(body);
@@ -1323,6 +1716,11 @@ export async function registerRoutes(
 
   app.delete("/api/recoveries/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyRecoveryOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const deleted = await storage.deleteRecovery(req.params.id);
       if (!deleted) {
         return res.status(404).json({ error: "Recovery not found" });
@@ -1337,6 +1735,11 @@ export async function registerRoutes(
   // Case Stage History
   app.get("/api/cases/:id/stage-history", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyCaseOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const stageHistory = await storage.getStageHistoryByCase(req.params.id);
       res.json(stageHistory);
     } catch (error) {
@@ -1347,6 +1750,12 @@ export async function registerRoutes(
 
   app.post("/api/stage-history", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      const caseId = req.body.caseId;
+      if (caseId && !await verifyCaseOwnership(caseId, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const body: Record<string, any> = { ...req.body };
       if (body.slaTarget) body.slaTarget = new Date(body.slaTarget);
       const validation = insertCaseStageHistorySchema.safeParse(body);
@@ -1364,6 +1773,11 @@ export async function registerRoutes(
   // Update case stage (helper endpoint that updates case and creates history)
   app.patch("/api/cases/:id/stage", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyCaseOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const { toStage, notes } = req.body;
       const caseItem = await storage.getCase(req.params.id);
       if (!caseItem) {
@@ -1397,7 +1811,8 @@ export async function registerRoutes(
   // Roles
   app.get("/api/roles", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       const roles = await storage.getRoles(tenantId);
       res.json(roles);
     } catch (error) {
@@ -1408,6 +1823,11 @@ export async function registerRoutes(
 
   app.get("/api/roles/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyRoleOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const role = await storage.getRoleWithPermissions(req.params.id);
       if (!role) {
         return res.status(404).json({ error: "Role not found" });
@@ -1421,7 +1841,8 @@ export async function registerRoutes(
 
   app.post("/api/roles", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       const validation = insertRoleSchema.safeParse({ ...req.body, tenantId });
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
@@ -1436,6 +1857,11 @@ export async function registerRoutes(
 
   app.patch("/api/roles/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyRoleOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const role = await storage.updateRole(req.params.id, req.body);
       if (!role) {
         return res.status(404).json({ error: "Role not found" });
@@ -1449,6 +1875,11 @@ export async function registerRoutes(
 
   app.delete("/api/roles/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyRoleOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const deleted = await storage.deleteRole(req.params.id);
       if (!deleted) {
         return res.status(404).json({ error: "Role not found" });
@@ -1463,6 +1894,11 @@ export async function registerRoutes(
   // Role Permissions
   app.get("/api/roles/:id/permissions", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyRoleOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const permissions = await storage.getRolePermissions(req.params.id);
       res.json(permissions);
     } catch (error) {
@@ -1473,6 +1909,11 @@ export async function registerRoutes(
 
   app.put("/api/roles/:id/permissions", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyRoleOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const { permissionIds } = req.body;
       await storage.setRolePermissions(req.params.id, permissionIds);
       res.json({ success: true });
@@ -1485,6 +1926,11 @@ export async function registerRoutes(
   // Field Permissions
   app.get("/api/roles/:id/field-permissions", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyRoleOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const permissions = await storage.getFieldPermissions(req.params.id);
       res.json(permissions);
     } catch (error) {
@@ -1495,7 +1941,11 @@ export async function registerRoutes(
 
   app.put("/api/roles/:id/field-permissions", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyRoleOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const { permissions } = req.body;
       const permsWithTenant = permissions.map((p: any) => ({ ...p, tenantId, roleId: req.params.id }));
       await storage.setFieldPermissions(req.params.id, permsWithTenant);
@@ -1520,7 +1970,8 @@ export async function registerRoutes(
   // Departments
   app.get("/api/departments", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       const departments = await storage.getDepartments(tenantId);
       res.json(departments);
     } catch (error) {
@@ -1531,6 +1982,11 @@ export async function registerRoutes(
 
   app.get("/api/departments/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyDepartmentOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const department = await storage.getDepartment(req.params.id);
       if (!department) {
         return res.status(404).json({ error: "Department not found" });
@@ -1544,7 +2000,8 @@ export async function registerRoutes(
 
   app.post("/api/departments", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       const validation = insertDepartmentSchema.safeParse({ ...req.body, tenantId });
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
@@ -1559,6 +2016,11 @@ export async function registerRoutes(
 
   app.patch("/api/departments/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyDepartmentOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const department = await storage.updateDepartment(req.params.id, req.body);
       if (!department) {
         return res.status(404).json({ error: "Department not found" });
@@ -1572,6 +2034,11 @@ export async function registerRoutes(
 
   app.delete("/api/departments/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyDepartmentOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const deleted = await storage.deleteDepartment(req.params.id);
       if (!deleted) {
         return res.status(404).json({ error: "Department not found" });
@@ -1586,7 +2053,8 @@ export async function registerRoutes(
   // Regions
   app.get("/api/regions", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       const regions = await storage.getRegions(tenantId);
       res.json(regions);
     } catch (error) {
@@ -1597,6 +2065,11 @@ export async function registerRoutes(
 
   app.get("/api/regions/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyRegionOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const region = await storage.getRegion(req.params.id);
       if (!region) {
         return res.status(404).json({ error: "Region not found" });
@@ -1610,7 +2083,8 @@ export async function registerRoutes(
 
   app.post("/api/regions", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       const validation = insertRegionSchema.safeParse({ ...req.body, tenantId });
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
@@ -1625,6 +2099,11 @@ export async function registerRoutes(
 
   app.patch("/api/regions/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyRegionOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const region = await storage.updateRegion(req.params.id, req.body);
       if (!region) {
         return res.status(404).json({ error: "Region not found" });
@@ -1638,6 +2117,11 @@ export async function registerRoutes(
 
   app.delete("/api/regions/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyRegionOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const deleted = await storage.deleteRegion(req.params.id);
       if (!deleted) {
         return res.status(404).json({ error: "Region not found" });
@@ -1652,7 +2136,8 @@ export async function registerRoutes(
   // Cities
   app.get("/api/cities", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       const cities = await storage.getCities(tenantId);
       res.json(cities);
     } catch (error) {
@@ -1663,6 +2148,11 @@ export async function registerRoutes(
 
   app.get("/api/regions/:regionId/cities", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyRegionOwnership(req.params.regionId, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const cities = await storage.getCitiesByRegion(req.params.regionId);
       res.json(cities);
     } catch (error) {
@@ -1673,7 +2163,8 @@ export async function registerRoutes(
 
   app.post("/api/cities", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       const validation = insertCitySchema.safeParse({ ...req.body, tenantId });
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
@@ -1688,6 +2179,11 @@ export async function registerRoutes(
 
   app.patch("/api/cities/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyCityOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const city = await storage.updateCity(req.params.id, req.body);
       if (!city) {
         return res.status(404).json({ error: "City not found" });
@@ -1701,6 +2197,11 @@ export async function registerRoutes(
 
   app.delete("/api/cities/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyCityOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const deleted = await storage.deleteCity(req.params.id);
       if (!deleted) {
         return res.status(404).json({ error: "City not found" });
@@ -1715,7 +2216,8 @@ export async function registerRoutes(
   // Users (RBAC)
   app.get("/api/users", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       const users = await storage.getUsers(tenantId);
       res.json(users);
     } catch (error) {
@@ -1726,6 +2228,11 @@ export async function registerRoutes(
 
   app.get("/api/users/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyUserOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const user = await storage.getUserWithDetails(req.params.id);
       if (!user) {
         return res.status(404).json({ error: "User not found" });
@@ -1739,7 +2246,8 @@ export async function registerRoutes(
 
   app.post("/api/users", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
       const validation = insertUserSchema.safeParse({ ...req.body, tenantId });
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
@@ -1754,6 +2262,11 @@ export async function registerRoutes(
 
   app.patch("/api/users/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyUserOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const user = await storage.updateUser(req.params.id, req.body);
       if (!user) {
         return res.status(404).json({ error: "User not found" });
@@ -1767,6 +2280,11 @@ export async function registerRoutes(
 
   app.delete("/api/users/:id", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyUserOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const deleted = await storage.deleteUser(req.params.id);
       if (!deleted) {
         return res.status(404).json({ error: "User not found" });
@@ -1781,6 +2299,11 @@ export async function registerRoutes(
   // User Region/City assignments
   app.get("/api/users/:id/regions", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyUserOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const regions = await storage.getUserRegions(req.params.id);
       res.json(regions);
     } catch (error) {
@@ -1791,6 +2314,11 @@ export async function registerRoutes(
 
   app.put("/api/users/:id/regions", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyUserOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const { regionIds } = req.body;
       await storage.setUserRegions(req.params.id, regionIds);
       res.json({ success: true });
@@ -1802,6 +2330,11 @@ export async function registerRoutes(
 
   app.get("/api/users/:id/cities", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyUserOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const cities = await storage.getUserCities(req.params.id);
       res.json(cities);
     } catch (error) {
@@ -1812,6 +2345,11 @@ export async function registerRoutes(
 
   app.put("/api/users/:id/cities", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyUserOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const { cityIds } = req.body;
       await storage.setUserCities(req.params.id, cityIds);
       res.json({ success: true });
@@ -1824,6 +2362,11 @@ export async function registerRoutes(
   // User Effective Permissions (for current session)
   app.get("/api/users/:id/permissions", async (req, res) => {
     try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      if (!await verifyUserOwnership(req.params.id, tenantId)) {
+        return res.status(403).json({ error: "Access denied" });
+      }
       const permissions = await storage.getUserEffectivePermissions(req.params.id);
       if (!permissions) {
         return res.status(404).json({ error: "User not found" });
