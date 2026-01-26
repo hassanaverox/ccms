@@ -694,3 +694,20 @@ export const sensitiveFields = {
   recoveries: ["amount"],
   collaterals: ["estimatedValue", "currentValue"]
 } as const;
+
+// Approval Flow Configuration
+export interface ApprovalFlowStep {
+  stepOrder: number;
+  stepLabel: string;
+  approverUserId: string;
+  approverName?: string;
+}
+
+export interface ApprovalFlowConfig {
+  id: string;
+  tenantId: string;
+  steps: ApprovalFlowStep[];
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}

@@ -2106,6 +2106,44 @@ export async function registerRoutes(
     }
   });
 
+  // Approval Flow Configuration
+  app.get("/api/approval-flow-config", async (req, res) => {
+    try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      const config = await storage.getApprovalFlowConfig(tenantId);
+      res.json(config || { steps: [], isActive: false });
+    } catch (error) {
+      console.error("Error fetching approval flow config:", error);
+      res.status(500).json({ error: "Failed to fetch approval flow configuration" });
+    }
+  });
+
+  app.post("/api/approval-flow-config", async (req, res) => {
+    try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      
+      const { steps } = req.body;
+      if (!steps || !Array.isArray(steps)) {
+        return res.status(400).json({ error: "Steps array is required" });
+      }
+      
+      // Validate each step
+      for (const step of steps) {
+        if (!step.stepOrder || !step.stepLabel || !step.approverUserId) {
+          return res.status(400).json({ error: "Each step must have stepOrder, stepLabel, and approverUserId" });
+        }
+      }
+      
+      const config = await storage.saveApprovalFlowConfig(tenantId, steps);
+      res.json(config);
+    } catch (error) {
+      console.error("Error saving approval flow config:", error);
+      res.status(500).json({ error: "Failed to save approval flow configuration" });
+    }
+  });
+
   // Regions
   app.get("/api/regions", async (req, res) => {
     try {

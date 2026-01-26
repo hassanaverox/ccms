@@ -38,6 +38,8 @@ import type {
   RoleWithPermissions,
   CityWithRegion,
   UserEffectivePermissions,
+  ApprovalFlowConfig,
+  ApprovalFlowStep,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -82,6 +84,10 @@ export interface IStorage {
   initializeLawyerApprovalWorkflow(lawyerId: string): Promise<LawyerApproval[]>;
   initializeLawyerApprovalWorkflowWithUsers(lawyerId: string, approvers: Array<{ stepOrder: number; approverUserId: string; stepLabel: string }>): Promise<LawyerApproval[]>;
   getPendingApprovalsForUser(userId: string): Promise<Array<LawyerApproval & { lawyer: Lawyer }>>;
+
+  // Approval Flow Configuration
+  getApprovalFlowConfig(tenantId: string): Promise<ApprovalFlowConfig | undefined>;
+  saveApprovalFlowConfig(tenantId: string, steps: Array<{ stepOrder: number; stepLabel: string; approverUserId: string }>): Promise<ApprovalFlowConfig>;
 
   // Cases
   getCases(tenantId: string): Promise<CaseWithDetails[]>;
@@ -240,6 +246,7 @@ export class MemStorage implements IStorage {
   private userCities: Map<string, UserCity>;
   private lawyerDocuments: Map<string, LawyerDocument>;
   private lawyerApprovals: Map<string, LawyerApproval>;
+  private approvalFlowConfigs: Map<string, ApprovalFlowConfig>;
 
   constructor() {
     this.users = new Map();
@@ -269,6 +276,7 @@ export class MemStorage implements IStorage {
     this.userCities = new Map();
     this.lawyerDocuments = new Map();
     this.lawyerApprovals = new Map();
+    this.approvalFlowConfigs = new Map();
 
     this.seedData();
   }
@@ -999,6 +1007,57 @@ export class MemStorage implements IStorage {
     }
     
     return result;
+  }
+
+  // Approval Flow Configuration methods
+  async getApprovalFlowConfig(tenantId: string): Promise<ApprovalFlowConfig | undefined> {
+    return Array.from(this.approvalFlowConfigs.values()).find(c => c.tenantId === tenantId);
+  }
+
+  async saveApprovalFlowConfig(
+    tenantId: string, 
+    steps: Array<{ stepOrder: number; stepLabel: string; approverUserId: string }>
+  ): Promise<ApprovalFlowConfig> {
+    const now = new Date();
+    
+    // Enrich steps with user names
+    const enrichedSteps: ApprovalFlowStep[] = await Promise.all(
+      steps.map(async (step) => {
+        const user = await this.getUser(step.approverUserId);
+        return {
+          stepOrder: step.stepOrder,
+          stepLabel: step.stepLabel,
+          approverUserId: step.approverUserId,
+          approverName: user?.name || 'Unknown User',
+        };
+      })
+    );
+
+    // Check if config already exists for this tenant
+    const existingConfig = await this.getApprovalFlowConfig(tenantId);
+    
+    if (existingConfig) {
+      const updated: ApprovalFlowConfig = {
+        ...existingConfig,
+        steps: enrichedSteps,
+        updatedAt: now,
+      };
+      this.approvalFlowConfigs.set(existingConfig.id, updated);
+      return updated;
+    }
+
+    // Create new config
+    const id = randomUUID();
+    const config: ApprovalFlowConfig = {
+      id,
+      tenantId,
+      steps: enrichedSteps,
+      isActive: true,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.approvalFlowConfigs.set(id, config);
+    return config;
   }
 
   // Case methods

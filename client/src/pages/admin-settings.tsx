@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/lib/use-permissions";
-import { Users, Shield, Building2, MapPin, Plus, Edit, Trash2, Eye, EyeOff, Lock, AlertTriangle } from "lucide-react";
+import { Users, Shield, Building2, MapPin, Plus, Edit, Trash2, Eye, EyeOff, Lock, AlertTriangle, GitBranch, GripVertical, ArrowUp, ArrowDown } from "lucide-react";
 import type { 
   UserWithDetails, Role, Department, Region, CityWithRegion, Permission, 
   RoleWithPermissions, FieldPermission 
@@ -80,6 +80,10 @@ export default function AdminSettingsPage() {
             <MapPin className="h-4 w-4 mr-2" />
             Regions & Cities
           </TabsTrigger>
+          <TabsTrigger value="approval-flow" data-testid="tab-approval-flow">
+            <GitBranch className="h-4 w-4 mr-2" />
+            Approval Flow
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="users" className="mt-6">
@@ -96,6 +100,10 @@ export default function AdminSettingsPage() {
 
         <TabsContent value="regions" className="mt-6">
           <RegionsTab />
+        </TabsContent>
+
+        <TabsContent value="approval-flow" className="mt-6">
+          <ApprovalFlowTab />
         </TabsContent>
       </Tabs>
     </div>
@@ -1241,6 +1249,238 @@ function RegionsTab() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+interface ApprovalStep {
+  stepOrder: number;
+  stepLabel: string;
+  approverUserId: string;
+  approverName?: string;
+}
+
+function ApprovalFlowTab() {
+  const { toast } = useToast();
+  const [steps, setSteps] = useState<ApprovalStep[]>([]);
+  const [isDirty, setIsDirty] = useState(false);
+
+  const { data: users = [] } = useQuery<UserWithDetails[]>({
+    queryKey: ["/api/users"],
+  });
+
+  const { data: config, isLoading } = useQuery<{ steps: ApprovalStep[]; isActive: boolean }>({
+    queryKey: ["/api/approval-flow-config"],
+  });
+
+  const saveMutation = useMutation({
+    mutationFn: async (steps: ApprovalStep[]) => {
+      return apiRequest("POST", "/api/approval-flow-config", { steps });
+    },
+    onSuccess: () => {
+      toast({ title: "Saved", description: "Approval flow configuration saved successfully" });
+      setIsDirty(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/approval-flow-config"] });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to save configuration", variant: "destructive" });
+    },
+  });
+
+  useEffect(() => {
+    if (config?.steps && config.steps.length > 0) {
+      setSteps(config.steps);
+    }
+  }, [config]);
+
+  const addStep = () => {
+    const newStep: ApprovalStep = {
+      stepOrder: steps.length + 1,
+      stepLabel: `Step ${steps.length + 1}`,
+      approverUserId: "",
+    };
+    setSteps([...steps, newStep]);
+    setIsDirty(true);
+  };
+
+  const removeStep = (index: number) => {
+    const newSteps = steps.filter((_, i) => i !== index).map((step, i) => ({
+      ...step,
+      stepOrder: i + 1,
+    }));
+    setSteps(newSteps);
+    setIsDirty(true);
+  };
+
+  const updateStep = (index: number, updates: Partial<ApprovalStep>) => {
+    const newSteps = [...steps];
+    newSteps[index] = { ...newSteps[index], ...updates };
+    setSteps(newSteps);
+    setIsDirty(true);
+  };
+
+  const moveStep = (index: number, direction: "up" | "down") => {
+    if (direction === "up" && index === 0) return;
+    if (direction === "down" && index === steps.length - 1) return;
+    
+    const newSteps = [...steps];
+    const swapIndex = direction === "up" ? index - 1 : index + 1;
+    [newSteps[index], newSteps[swapIndex]] = [newSteps[swapIndex], newSteps[index]];
+    
+    newSteps.forEach((step, i) => {
+      step.stepOrder = i + 1;
+    });
+    
+    setSteps(newSteps);
+    setIsDirty(true);
+  };
+
+  const handleSave = () => {
+    const invalidSteps = steps.filter(s => !s.approverUserId || !s.stepLabel);
+    if (invalidSteps.length > 0) {
+      toast({ title: "Validation Error", description: "Each step must have a label and approver", variant: "destructive" });
+      return;
+    }
+    saveMutation.mutate(steps);
+  };
+
+  if (isLoading) {
+    return <div className="text-center py-8 text-muted-foreground">Loading...</div>;
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <GitBranch className="h-5 w-5" />
+            Lawyer Approval Workflow
+          </CardTitle>
+          <CardDescription>
+            Configure the approval steps required when onboarding new panel lawyers. 
+            Each step will be executed in order, and the lawyer will only be approved after all steps are complete.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          {steps.length === 0 ? (
+            <div className="text-center py-8 border-2 border-dashed rounded-lg">
+              <GitBranch className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+              <p className="text-muted-foreground mb-4">No approval steps configured</p>
+              <Button onClick={addStep} data-testid="button-add-first-step">
+                <Plus className="h-4 w-4 mr-2" />
+                Add First Step
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {steps.map((step, index) => (
+                <Card key={index} className="relative">
+                  <CardContent className="pt-6">
+                    <div className="flex items-start gap-4">
+                      <div className="flex flex-col items-center gap-1">
+                        <Badge variant="secondary" className="w-8 h-8 rounded-full flex items-center justify-center">
+                          {step.stepOrder}
+                        </Badge>
+                        <div className="flex flex-col gap-1">
+                          <Button 
+                            variant="ghost" 
+                            size="icon" 
+                            className="h-6 w-6"
+                            onClick={() => moveStep(index, "up")}
+                            disabled={index === 0}
+                            data-testid={`button-move-up-${index}`}
+                          >
+                            <ArrowUp className="h-3 w-3" />
+                          </Button>
+                          <Button 
+                            variant="ghost" 
+                            size="icon" 
+                            className="h-6 w-6"
+                            onClick={() => moveStep(index, "down")}
+                            disabled={index === steps.length - 1}
+                            data-testid={`button-move-down-${index}`}
+                          >
+                            <ArrowDown className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      </div>
+                      <div className="flex-1 grid gap-4 md:grid-cols-2">
+                        <div className="space-y-2">
+                          <Label>Step Label *</Label>
+                          <Input
+                            value={step.stepLabel}
+                            onChange={(e) => updateStep(index, { stepLabel: e.target.value })}
+                            placeholder="e.g., Regional Head Approval"
+                            data-testid={`input-step-label-${index}`}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Approver *</Label>
+                          <Select 
+                            value={step.approverUserId} 
+                            onValueChange={(v) => updateStep(index, { approverUserId: v })}
+                          >
+                            <SelectTrigger data-testid={`select-approver-${index}`}>
+                              <SelectValue placeholder="Select approver" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {users.map((user) => (
+                                <SelectItem key={user.id} value={user.id}>
+                                  {user.fullName} ({user.role?.name || "No role"})
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="text-destructive hover:text-destructive"
+                        onClick={() => removeStep(index)}
+                        data-testid={`button-remove-step-${index}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+              <Button variant="outline" onClick={addStep} className="w-full" data-testid="button-add-step">
+                <Plus className="h-4 w-4 mr-2" />
+                Add Step
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {steps.length > 0 && (
+        <div className="flex justify-end gap-2">
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (config?.steps) {
+                setSteps(config.steps);
+              } else {
+                setSteps([]);
+              }
+              setIsDirty(false);
+            }}
+            disabled={!isDirty}
+            data-testid="button-reset-flow"
+          >
+            Reset
+          </Button>
+          <Button
+            onClick={handleSave}
+            disabled={!isDirty || saveMutation.isPending}
+            data-testid="button-save-flow"
+          >
+            {saveMutation.isPending ? "Saving..." : "Save Configuration"}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
