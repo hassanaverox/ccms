@@ -50,6 +50,7 @@ export interface IStorage {
   getTenants(): Promise<Tenant[]>;
   getTenant(id: string): Promise<Tenant | undefined>;
   createTenant(tenant: InsertTenant): Promise<Tenant>;
+  updateTenant(id: string, data: Partial<InsertTenant>): Promise<Tenant | undefined>;
 
   // Courts
   getCourts(): Promise<Court[]>;
@@ -752,6 +753,14 @@ export class MemStorage implements IStorage {
     const newTenant: Tenant = { ...tenant, id, createdAt: new Date() };
     this.tenants.set(id, newTenant);
     return newTenant;
+  }
+
+  async updateTenant(id: string, data: Partial<InsertTenant>): Promise<Tenant | undefined> {
+    const tenant = this.tenants.get(id);
+    if (!tenant) return undefined;
+    const updated = { ...tenant, ...data };
+    this.tenants.set(id, updated);
+    return updated;
   }
 
   // Court methods

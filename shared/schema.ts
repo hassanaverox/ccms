@@ -180,6 +180,7 @@ export const users = pgTable("users", {
   departmentId: varchar("department_id").references(() => departments.id),
   tenantId: varchar("tenant_id").references(() => tenants.id),
   isActive: boolean("is_active").default(true),
+  status: text("status").default("approved"), // pending, approved, rejected - for registration workflow
   lastLogin: timestamp("last_login"),
   createdAt: timestamp("created_at").defaultNow(),
 });

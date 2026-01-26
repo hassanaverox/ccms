@@ -40,11 +40,124 @@ export async function registerRoutes(
   // Tenants
   app.get("/api/tenants", async (req, res) => {
     try {
-      const tenants = await storage.getTenants();
-      res.json(tenants);
+      const tenantId = req.session.tenantId;
+      
+      // If user has a session, return only their tenant
+      if (tenantId) {
+        const tenant = await storage.getTenant(tenantId);
+        res.json(tenant ? [tenant] : []);
+      } else {
+        // For unauthenticated requests (like registration), return empty
+        res.json([]);
+      }
     } catch (error) {
       console.error("Error fetching tenants:", error);
       res.status(500).json({ error: "Failed to fetch tenants" });
+    }
+  });
+
+  // Update tenant (organization settings)
+  const tenantUpdateSchema = z.object({
+    name: z.string().min(1).optional(),
+    shortName: z.string().min(1).optional(),
+    logo: z.string().optional().nullable(),
+    accentColor: z.string().optional(),
+  });
+
+  app.patch("/api/tenants/:id", async (req, res) => {
+    try {
+      const userId = req.session.userId;
+      const tenantId = req.session.tenantId;
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
+      const { id } = req.params;
+      
+      // Verify user is updating their own tenant
+      if (tenantId && id !== tenantId) {
+        return res.status(403).json({ error: "Cannot update other organizations" });
+      }
+      
+      // Check if user has admin role
+      const currentUser = await storage.getUserWithDetails(userId);
+      if (!currentUser?.role || (currentUser.role.name !== "super_admin" && currentUser.role.name !== "admin")) {
+        return res.status(403).json({ error: "Admin access required" });
+      }
+      
+      // Validate request body with Zod schema
+      const validation = tenantUpdateSchema.safeParse(req.body);
+      if (!validation.success) {
+        const errors = validation.error.errors.map(e => e.message).join(", ");
+        return res.status(400).json({ error: errors });
+      }
+      
+      const { name, shortName, logo, accentColor } = validation.data;
+      
+      const tenant = await storage.getTenant(id);
+      if (!tenant) {
+        return res.status(404).json({ error: "Organization not found" });
+      }
+
+      const updated = await storage.updateTenant(id, {
+        name: name !== undefined ? name : tenant.name,
+        shortName: shortName !== undefined ? shortName : tenant.shortName,
+        logo: logo !== undefined ? logo : tenant.logo,
+        accentColor: accentColor !== undefined ? accentColor : tenant.accentColor,
+      });
+
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating organization:", error);
+      res.status(500).json({ error: "Failed to update organization" });
+    }
+  });
+
+  // Update current user profile
+  app.patch("/api/auth/profile", async (req, res) => {
+    try {
+      const userId = req.session.userId;
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const { fullName, email, phone, currentPassword, newPassword } = req.body;
+      
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      // If changing password, verify current password
+      if (newPassword) {
+        if (!currentPassword) {
+          return res.status(400).json({ error: "Current password is required to change password" });
+        }
+        const bcrypt = await import("bcrypt");
+        const passwordMatch = await bcrypt.compare(currentPassword, user.password);
+        if (!passwordMatch) {
+          return res.status(400).json({ error: "Current password is incorrect" });
+        }
+        const hashedPassword = await bcrypt.hash(newPassword, 10);
+        await storage.updateUser(userId, {
+          fullName: fullName || user.fullName,
+          email: email !== undefined ? email : user.email,
+          phone: phone !== undefined ? phone : user.phone,
+          password: hashedPassword,
+        });
+      } else {
+        await storage.updateUser(userId, {
+          fullName: fullName || user.fullName,
+          email: email !== undefined ? email : user.email,
+          phone: phone !== undefined ? phone : user.phone,
+        });
+      }
+
+      const updatedUser = await storage.getUserWithDetails(userId);
+      res.json({ success: true, user: updatedUser });
+    } catch (error) {
+      console.error("Error updating profile:", error);
+      res.status(500).json({ error: "Failed to update profile" });
     }
   });
 
@@ -1548,6 +1661,183 @@ export async function registerRoutes(
       res.clearCookie("connect.sid");
       res.json({ success: true });
     });
+  });
+
+  // Auth: Register new user (pending admin approval)
+  const registrationSchema = z.object({
+    username: z.string().min(3, "Username must be at least 3 characters"),
+    password: z.string().min(6, "Password must be at least 6 characters"),
+    fullName: z.string().min(1, "Full name is required"),
+    email: z.string().email().optional().nullable().or(z.literal("")),
+    phone: z.string().optional().nullable().or(z.literal("")),
+    roleId: z.string().optional().nullable().or(z.literal("")),
+    departmentId: z.string().optional().nullable().or(z.literal("")),
+  });
+
+  app.post("/api/auth/register", async (req, res) => {
+    try {
+      // Validate request body with Zod schema
+      const validation = registrationSchema.safeParse(req.body);
+      if (!validation.success) {
+        const errors = validation.error.errors.map(e => e.message).join(", ");
+        return res.status(400).json({ error: errors });
+      }
+      
+      const { username, password, fullName, email, phone, roleId, departmentId } = validation.data;
+
+      // Check if username already exists
+      const existingUser = await storage.getUserByUsername(username);
+      if (existingUser) {
+        return res.status(400).json({ error: "Username already exists" });
+      }
+
+      // Hash the password
+      const bcrypt = await import("bcrypt");
+      const hashedPassword = await bcrypt.hash(password, 10);
+
+      // Get default tenant for this system
+      const tenants = await storage.getTenants();
+      const defaultTenant = tenants[0];
+      
+      if (!defaultTenant) {
+        return res.status(500).json({ error: "System not configured properly" });
+      }
+
+      // Create user with pending status
+      const newUser = await storage.createUser({
+        username,
+        password: hashedPassword,
+        fullName,
+        email: email || null,
+        phone: phone || null,
+        roleId: roleId || null,
+        departmentId: departmentId || null,
+        tenantId: defaultTenant.id,
+        isActive: false, // Inactive until approved
+        status: "pending", // Pending admin approval
+      });
+
+      res.status(201).json({ 
+        success: true, 
+        message: "Registration submitted. Your account is pending admin approval.",
+        userId: newUser.id
+      });
+    } catch (error) {
+      console.error("Registration error:", error);
+      res.status(500).json({ error: "Registration failed" });
+    }
+  });
+
+  // Get pending user registrations (for admin)
+  app.get("/api/users/pending", async (req, res) => {
+    try {
+      const userId = req.session.userId;
+      const tenantId = req.session.tenantId;
+      if (!userId || !tenantId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
+      // Check if user has admin role
+      const currentUser = await storage.getUserWithDetails(userId);
+      if (!currentUser?.role || (currentUser.role.name !== "super_admin" && currentUser.role.name !== "admin")) {
+        return res.status(403).json({ error: "Admin access required" });
+      }
+      
+      const users = await storage.getUsers(tenantId);
+      const pendingUsers = users.filter(u => u.status === "pending");
+      res.json(pendingUsers);
+    } catch (error) {
+      console.error("Error fetching pending users:", error);
+      res.status(500).json({ error: "Failed to fetch pending users" });
+    }
+  });
+
+  // Approve/reject user registration
+  // User approval schema
+  const userApprovalSchema = z.object({
+    approved: z.boolean(),
+    reason: z.string().optional(),
+  });
+
+  app.post("/api/users/:id/approve", async (req, res) => {
+    try {
+      const userId = req.session.userId;
+      const tenantId = req.session.tenantId;
+      if (!userId || !tenantId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
+      // Check if user has admin role
+      const currentUser = await storage.getUserWithDetails(userId);
+      if (!currentUser?.role || (currentUser.role.name !== "super_admin" && currentUser.role.name !== "admin")) {
+        return res.status(403).json({ error: "Admin access required" });
+      }
+      
+      // Validate request body with Zod schema
+      const validation = userApprovalSchema.safeParse(req.body);
+      if (!validation.success) {
+        const errors = validation.error.errors.map(e => e.message).join(", ");
+        return res.status(400).json({ error: errors });
+      }
+      
+      const { id } = req.params;
+      const { approved, reason } = validation.data;
+      
+      const user = await storage.getUser(id);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      // Verify user belongs to same tenant
+      if (user.tenantId !== tenantId) {
+        return res.status(403).json({ error: "Cannot approve users from other organizations" });
+      }
+
+      if (approved) {
+        await storage.updateUser(id, { status: "approved", isActive: true });
+        res.json({ success: true, message: "User approved successfully" });
+      } else {
+        await storage.updateUser(id, { status: "rejected", isActive: false });
+        res.json({ success: true, message: "User registration rejected" });
+      }
+    } catch (error) {
+      console.error("Error approving user:", error);
+      res.status(500).json({ error: "Failed to process user approval" });
+    }
+  });
+
+  // Get available roles for registration
+  app.get("/api/public/roles", async (req, res) => {
+    try {
+      const tenants = await storage.getTenants();
+      const defaultTenant = tenants[0];
+      if (!defaultTenant) {
+        return res.json([]);
+      }
+      const roles = await storage.getRoles(defaultTenant.id);
+      // Return only non-admin roles for public registration
+      const publicRoles = roles.filter(r => r.name !== "super_admin" && r.level !== 100);
+      res.json(publicRoles.map(r => ({ id: r.id, name: r.name, description: r.description })));
+    } catch (error) {
+      console.error("Error fetching public roles:", error);
+      res.status(500).json({ error: "Failed to fetch roles" });
+    }
+  });
+
+  // Get available departments for registration
+  app.get("/api/public/departments", async (req, res) => {
+    try {
+      const tenants = await storage.getTenants();
+      const defaultTenant = tenants[0];
+      if (!defaultTenant) {
+        return res.json([]);
+      }
+      const departments = await storage.getDepartments(defaultTenant.id);
+      res.json(departments.map(d => ({ id: d.id, name: d.name })));
+    } catch (error) {
+      console.error("Error fetching public departments:", error);
+      res.status(500).json({ error: "Failed to fetch departments" });
+    }
   });
 
   // Auth: Get current user (requires session)

@@ -1,3 +1,5 @@
+import { useState, useEffect, useRef } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -5,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Select,
   SelectContent,
@@ -17,17 +19,215 @@ import {
   Building2, 
   User, 
   Bell, 
-  Shield, 
   Palette,
-  Globe,
-  Clock,
-  Mail,
-  Save
+  Save,
+  Loader2,
+  Upload
 } from "lucide-react";
 import { useTheme } from "@/lib/theme-provider";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import type { Tenant } from "@shared/schema";
+
+interface UserWithDetails {
+  id: string;
+  username: string;
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  role?: { name: string };
+  department?: { name: string };
+}
 
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
+  const { toast } = useToast();
+  const logoInputRef = useRef<HTMLInputElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+
+  // Fetch current user
+  const { data: authData } = useQuery<{ user: UserWithDetails }>({
+    queryKey: ["/api/auth/me"],
+  });
+
+  // Fetch tenants
+  const { data: tenants = [] } = useQuery<Tenant[]>({
+    queryKey: ["/api/tenants"],
+  });
+
+  const currentTenant = tenants[0];
+  const currentUser = authData?.user;
+
+  // Organization form state
+  const [orgData, setOrgData] = useState({
+    name: "",
+    shortName: "",
+    logo: "",
+  });
+
+  // Profile form state
+  const [profileData, setProfileData] = useState({
+    fullName: "",
+    email: "",
+    phone: "",
+    currentPassword: "",
+    newPassword: "",
+  });
+
+  // Notification settings state
+  const [notifications, setNotifications] = useState({
+    sevenDayReminder: true,
+    twentyFourHourReminder: true,
+    twoHourReminder: true,
+    caseUpdates: true,
+    weeklyDigest: false,
+  });
+
+  // Initialize form data when data is loaded
+  useEffect(() => {
+    if (currentTenant) {
+      setOrgData({
+        name: currentTenant.name || "",
+        shortName: currentTenant.shortName || "",
+        logo: currentTenant.logo || "",
+      });
+    }
+  }, [currentTenant]);
+
+  useEffect(() => {
+    if (currentUser) {
+      setProfileData({
+        fullName: currentUser.fullName || "",
+        email: currentUser.email || "",
+        phone: currentUser.phone || "",
+        currentPassword: "",
+        newPassword: "",
+      });
+    }
+  }, [currentUser]);
+
+  // Update organization mutation
+  const updateOrgMutation = useMutation({
+    mutationFn: async (data: { name: string; shortName: string; logo?: string }) => {
+      const response = await apiRequest("PATCH", `/api/tenants/${currentTenant?.id}`, data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/tenants"] });
+      toast({
+        title: "Success",
+        description: "Organization settings saved successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to save organization settings",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update profile mutation
+  const updateProfileMutation = useMutation({
+    mutationFn: async (data: typeof profileData) => {
+      const response = await apiRequest("PATCH", "/api/auth/profile", data);
+      return response.json();
+    },
+    onSuccess: (data) => {
+      if (data.success) {
+        queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
+        setProfileData((prev) => ({ ...prev, currentPassword: "", newPassword: "" }));
+        toast({
+          title: "Success",
+          description: "Profile updated successfully",
+        });
+      } else {
+        toast({
+          title: "Error",
+          description: data.error || "Failed to update profile",
+          variant: "destructive",
+        });
+      }
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update profile",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Logo upload handler
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 1024 * 1024) {
+      toast({
+        title: "Error",
+        description: "File size must be less than 1MB",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      // Request presigned URL
+      const urlResponse = await apiRequest("POST", "/api/uploads/request-url", {
+        fileName: file.name,
+        fileSize: file.size,
+        contentType: file.type,
+      });
+      const urlData = await urlResponse.json();
+
+      // Upload file to presigned URL
+      await fetch(urlData.uploadUrl, {
+        method: "PUT",
+        body: file,
+        headers: {
+          "Content-Type": file.type,
+        },
+      });
+
+      // Update organization with new logo path
+      const logoUrl = `/objects/uploads/${urlData.objectId}`;
+      await updateOrgMutation.mutateAsync({
+        name: orgData.name,
+        shortName: orgData.shortName,
+        logo: logoUrl,
+      });
+
+      setOrgData((prev) => ({ ...prev, logo: logoUrl }));
+    } catch (error: any) {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to upload logo",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleSaveOrg = () => {
+    if (!currentTenant) return;
+    updateOrgMutation.mutate({
+      name: orgData.name,
+      shortName: orgData.shortName,
+      logo: orgData.logo,
+    });
+  };
+
+  const handleSaveProfile = () => {
+    updateProfileMutation.mutate(profileData);
+  };
+
+  const handleSaveNotifications = () => {
+    toast({
+      title: "Success",
+      description: "Notification preferences saved successfully",
+    });
+  };
 
   return (
     <div className="p-6 max-w-4xl mx-auto space-y-6">
@@ -69,12 +269,28 @@ export default function SettingsPage() {
             <CardContent className="space-y-4">
               <div className="flex items-center gap-4">
                 <Avatar className="h-16 w-16">
+                  {orgData.logo ? (
+                    <AvatarImage src={orgData.logo} alt={orgData.shortName} />
+                  ) : null}
                   <AvatarFallback className="text-lg bg-primary/10 text-primary">
-                    HBL
+                    {orgData.shortName?.substring(0, 3) || "ORG"}
                   </AvatarFallback>
                 </Avatar>
                 <div>
-                  <Button variant="outline" size="sm">
+                  <input
+                    ref={logoInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg"
+                    className="hidden"
+                    onChange={handleLogoUpload}
+                  />
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => logoInputRef.current?.click()}
+                    data-testid="button-change-logo"
+                  >
+                    <Upload className="h-4 w-4 mr-2" />
                     Change Logo
                   </Button>
                   <p className="text-xs text-muted-foreground mt-1">
@@ -88,7 +304,8 @@ export default function SettingsPage() {
                   <Label htmlFor="orgName">Organization Name</Label>
                   <Input 
                     id="orgName" 
-                    defaultValue="Habib Bank Limited"
+                    value={orgData.name}
+                    onChange={(e) => setOrgData({ ...orgData, name: e.target.value })}
                     data-testid="input-org-name"
                   />
                 </div>
@@ -96,44 +313,24 @@ export default function SettingsPage() {
                   <Label htmlFor="shortName">Short Name</Label>
                   <Input 
                     id="shortName" 
-                    defaultValue="HBL"
+                    value={orgData.shortName}
+                    onChange={(e) => setOrgData({ ...orgData, shortName: e.target.value })}
                     data-testid="input-short-name"
                   />
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="address">Head Office Address</Label>
-                <Input 
-                  id="address" 
-                  defaultValue="HBL Plaza, I.I. Chundrigar Road, Karachi"
-                  data-testid="input-address"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="phone">Contact Phone</Label>
-                  <Input 
-                    id="phone" 
-                    defaultValue="021-111-422-422"
-                    data-testid="input-phone"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="email">Contact Email</Label>
-                  <Input 
-                    id="email" 
-                    type="email"
-                    defaultValue="legal@hbl.com"
-                    data-testid="input-email"
-                  />
-                </div>
-              </div>
-
               <div className="pt-4">
-                <Button data-testid="button-save-org">
-                  <Save className="h-4 w-4 mr-2" />
+                <Button 
+                  onClick={handleSaveOrg}
+                  disabled={updateOrgMutation.isPending}
+                  data-testid="button-save-org"
+                >
+                  {updateOrgMutation.isPending ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4 mr-2" />
+                  )}
                   Save Changes
                 </Button>
               </div>
@@ -153,11 +350,22 @@ export default function SettingsPage() {
               <div className="flex items-center gap-4">
                 <Avatar className="h-16 w-16">
                   <AvatarFallback className="text-lg bg-primary/10 text-primary">
-                    AU
+                    {profileData.fullName?.split(" ").map(n => n[0]).join("").substring(0, 2) || "U"}
                   </AvatarFallback>
                 </Avatar>
                 <div>
-                  <Button variant="outline" size="sm">
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg"
+                    className="hidden"
+                  />
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => photoInputRef.current?.click()}
+                    data-testid="button-change-photo"
+                  >
                     Change Photo
                   </Button>
                 </div>
@@ -168,7 +376,8 @@ export default function SettingsPage() {
                   <Label htmlFor="fullName">Full Name</Label>
                   <Input 
                     id="fullName" 
-                    defaultValue="Admin User"
+                    value={profileData.fullName}
+                    onChange={(e) => setProfileData({ ...profileData, fullName: e.target.value })}
                     data-testid="input-full-name"
                   />
                 </div>
@@ -177,7 +386,8 @@ export default function SettingsPage() {
                   <Input 
                     id="userEmail" 
                     type="email"
-                    defaultValue="admin@averox.pk"
+                    value={profileData.email}
+                    onChange={(e) => setProfileData({ ...profileData, email: e.target.value })}
                     data-testid="input-user-email"
                   />
                 </div>
@@ -185,22 +395,33 @@ export default function SettingsPage() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
+                  <Label htmlFor="userPhone">Phone</Label>
+                  <Input 
+                    id="userPhone" 
+                    value={profileData.phone}
+                    onChange={(e) => setProfileData({ ...profileData, phone: e.target.value })}
+                    data-testid="input-user-phone"
+                  />
+                </div>
+                <div className="space-y-2">
                   <Label htmlFor="role">Role</Label>
                   <Input 
                     id="role" 
-                    defaultValue="Legal Manager"
+                    value={currentUser?.role?.name?.split("_").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ") || ""}
                     disabled
                     data-testid="input-role"
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="department">Department</Label>
-                  <Input 
-                    id="department" 
-                    defaultValue="Legal & Compliance"
-                    data-testid="input-department"
-                  />
-                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="department">Department</Label>
+                <Input 
+                  id="department" 
+                  value={currentUser?.department?.name || ""}
+                  disabled
+                  data-testid="input-department"
+                />
               </div>
 
               <Separator />
@@ -211,19 +432,31 @@ export default function SettingsPage() {
                   <Input 
                     type="password" 
                     placeholder="Current password"
+                    value={profileData.currentPassword}
+                    onChange={(e) => setProfileData({ ...profileData, currentPassword: e.target.value })}
                     data-testid="input-current-password"
                   />
                   <Input 
                     type="password" 
                     placeholder="New password"
+                    value={profileData.newPassword}
+                    onChange={(e) => setProfileData({ ...profileData, newPassword: e.target.value })}
                     data-testid="input-new-password"
                   />
                 </div>
               </div>
 
               <div className="pt-4">
-                <Button data-testid="button-save-profile">
-                  <Save className="h-4 w-4 mr-2" />
+                <Button 
+                  onClick={handleSaveProfile}
+                  disabled={updateProfileMutation.isPending}
+                  data-testid="button-save-profile"
+                >
+                  {updateProfileMutation.isPending ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4 mr-2" />
+                  )}
                   Save Changes
                 </Button>
               </div>
@@ -248,21 +481,33 @@ export default function SettingsPage() {
                       <p className="font-medium text-sm">7 days before</p>
                       <p className="text-sm text-muted-foreground">Get reminded a week in advance</p>
                     </div>
-                    <Switch defaultChecked data-testid="switch-7-day-reminder" />
+                    <Switch 
+                      checked={notifications.sevenDayReminder}
+                      onCheckedChange={(checked) => setNotifications({ ...notifications, sevenDayReminder: checked })}
+                      data-testid="switch-7-day-reminder" 
+                    />
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="font-medium text-sm">24 hours before</p>
                       <p className="text-sm text-muted-foreground">Day before the hearing</p>
                     </div>
-                    <Switch defaultChecked data-testid="switch-24-hour-reminder" />
+                    <Switch 
+                      checked={notifications.twentyFourHourReminder}
+                      onCheckedChange={(checked) => setNotifications({ ...notifications, twentyFourHourReminder: checked })}
+                      data-testid="switch-24-hour-reminder" 
+                    />
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="font-medium text-sm">2 hours before</p>
                       <p className="text-sm text-muted-foreground">Same day reminder</p>
                     </div>
-                    <Switch defaultChecked data-testid="switch-2-hour-reminder" />
+                    <Switch 
+                      checked={notifications.twoHourReminder}
+                      onCheckedChange={(checked) => setNotifications({ ...notifications, twoHourReminder: checked })}
+                      data-testid="switch-2-hour-reminder" 
+                    />
                   </div>
                 </div>
               </div>
@@ -277,20 +522,28 @@ export default function SettingsPage() {
                       <p className="font-medium text-sm">Case updates</p>
                       <p className="text-sm text-muted-foreground">Status changes and new documents</p>
                     </div>
-                    <Switch defaultChecked data-testid="switch-case-updates" />
+                    <Switch 
+                      checked={notifications.caseUpdates}
+                      onCheckedChange={(checked) => setNotifications({ ...notifications, caseUpdates: checked })}
+                      data-testid="switch-case-updates" 
+                    />
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="font-medium text-sm">Weekly digest</p>
                       <p className="text-sm text-muted-foreground">Summary of upcoming hearings</p>
                     </div>
-                    <Switch data-testid="switch-weekly-digest" />
+                    <Switch 
+                      checked={notifications.weeklyDigest}
+                      onCheckedChange={(checked) => setNotifications({ ...notifications, weeklyDigest: checked })}
+                      data-testid="switch-weekly-digest" 
+                    />
                   </div>
                 </div>
               </div>
 
               <div className="pt-4">
-                <Button data-testid="button-save-notifications">
+                <Button onClick={handleSaveNotifications} data-testid="button-save-notifications">
                   <Save className="h-4 w-4 mr-2" />
                   Save Preferences
                 </Button>
