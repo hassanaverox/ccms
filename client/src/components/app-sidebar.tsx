@@ -1,4 +1,5 @@
 import { Link, useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
 import {
   LayoutDashboard,
   Briefcase,
@@ -26,9 +27,11 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 interface UserInfo {
+  id?: string;
   fullName?: string;
   email?: string;
   profilePhoto?: string | null;
@@ -42,9 +45,8 @@ const mainNavItems = [
   { title: "Alerts", icon: Bell, href: "/alerts" },
 ];
 
-const managementItems = [
+const baseManagementItems = [
   { title: "Lawyers", icon: Scale, href: "/lawyers" },
-  { title: "Pending Approvals", icon: ClipboardCheck, href: "/pending-approvals" },
   { title: "Settings", icon: Settings, href: "/settings" },
   { title: "Admin Settings", icon: Shield, href: "/admin-settings" },
 ];
@@ -57,6 +59,31 @@ export function AppSidebar({ user }: AppSidebarProps) {
   const [location] = useLocation();
   const { state } = useSidebar();
   const isCollapsed = state === "collapsed";
+
+  // Fetch pending approvals count for the current user
+  const { data: pendingApprovals = [] } = useQuery<any[]>({
+    queryKey: ["/api/users", user?.id, "pending-approvals"],
+    queryFn: async () => {
+      if (!user?.id) return [];
+      const res = await fetch(`/api/users/${user.id}/pending-approvals`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!user?.id,
+    refetchInterval: 30000, // Refresh every 30 seconds
+  });
+
+  const pendingApprovalsCount = pendingApprovals.length;
+  
+  // Only show Pending Approvals menu item if user has pending approvals assigned to them
+  const managementItems = pendingApprovalsCount > 0
+    ? [
+        { title: "Lawyers", icon: Scale, href: "/lawyers" },
+        { title: "Pending Approvals", icon: ClipboardCheck, href: "/pending-approvals", badge: pendingApprovalsCount },
+        { title: "Settings", icon: Settings, href: "/settings" },
+        { title: "Admin Settings", icon: Shield, href: "/admin-settings" },
+      ]
+    : baseManagementItems;
 
   const userInitials = user?.fullName
     ? user.fullName.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2)
@@ -123,6 +150,7 @@ export function AppSidebar({ user }: AppSidebarProps) {
               {managementItems.map((item) => {
                 const isActive = location === item.href || 
                   (item.href !== "/" && location.startsWith(item.href));
+                const itemBadge = 'badge' in item ? (item as any).badge : undefined;
                 
                 return (
                   <SidebarMenuItem key={item.title}>
@@ -131,9 +159,14 @@ export function AppSidebar({ user }: AppSidebarProps) {
                       isActive={isActive}
                       tooltip={item.title}
                     >
-                      <Link href={item.href} data-testid={`nav-${item.title.toLowerCase()}`}>
+                      <Link href={item.href} data-testid={`nav-${item.title.toLowerCase().replace(' ', '-')}`}>
                         <item.icon className="h-4 w-4" />
-                        <span>{item.title}</span>
+                        <span className="flex-1">{item.title}</span>
+                        {itemBadge && (
+                          <Badge variant="destructive" className="ml-auto h-5 min-w-[20px] px-1.5 text-xs">
+                            {itemBadge}
+                          </Badge>
+                        )}
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

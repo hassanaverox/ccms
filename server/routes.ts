@@ -1197,10 +1197,38 @@ export async function registerRoutes(
         return res.status(403).json({ error: "Access denied" });
       }
       
+      // Verify the logged-in user is the assigned approver for this step
+      const sessionUserId = (req.session as any)?.userId;
+      if (!sessionUserId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      if (existingApproval.approverUserId !== sessionUserId) {
+        return res.status(403).json({ error: "You are not authorized to approve this step" });
+      }
+      
+      // Prevent re-approval of already approved/rejected steps
+      if (existingApproval.status !== 'pending') {
+        return res.status(400).json({ error: "This approval step has already been processed" });
+      }
+      
+      // Verify all previous approval steps are completed
+      const allApprovals = await storage.getLawyerApprovals(req.params.id);
+      const previousApprovals = allApprovals.filter(a => a.stepOrder < existingApproval.stepOrder);
+      const allPreviousApproved = previousApprovals.every(a => a.status === 'approved');
+      
+      if (!allPreviousApproved) {
+        return res.status(400).json({ error: "Previous approval steps must be completed first" });
+      }
+      
+      // Get current user for approver name
+      const currentUser = await storage.getUser(sessionUserId);
+      const finalApproverName = approverName || currentUser?.fullName || 'Unknown';
+      
       const updated = await storage.updateLawyerApproval(approvalId, {
         status,
         remarks,
-        approverName,
+        approverName: finalApproverName,
+        approverUserId: sessionUserId,
       });
       
       if (!updated) {
@@ -1242,15 +1270,43 @@ export async function registerRoutes(
         return res.status(403).json({ error: "Access denied" });
       }
       
-      const { status, remarks, approverUserId, approverName } = req.body;
+      // Verify the logged-in user is the assigned approver for this step
+      const sessionUserId = (req.session as any)?.userId;
+      if (!sessionUserId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      if (existingApproval.approverUserId !== sessionUserId) {
+        return res.status(403).json({ error: "You are not authorized to approve this step" });
+      }
+      
+      // Prevent re-approval of already approved/rejected steps
+      if (existingApproval.status !== 'pending') {
+        return res.status(400).json({ error: "This approval step has already been processed" });
+      }
+      
+      // Verify all previous approval steps are completed
+      const allApprovals = await storage.getLawyerApprovals(existingApproval.lawyerId);
+      const previousApprovals = allApprovals.filter(a => a.stepOrder < existingApproval.stepOrder);
+      const allPreviousApproved = previousApprovals.every(a => a.status === 'approved');
+      
+      if (!allPreviousApproved) {
+        return res.status(400).json({ error: "Previous approval steps must be completed first" });
+      }
+      
+      const { status, remarks, approverName } = req.body;
       if (!status || !['approved', 'rejected'].includes(status)) {
         return res.status(400).json({ error: "Invalid status. Must be 'approved' or 'rejected'" });
       }
+      
+      // Get current user for approver name
+      const currentUser = await storage.getUser(sessionUserId);
+      const finalApproverName = approverName || currentUser?.fullName || 'Unknown';
+      
       const updated = await storage.updateLawyerApproval(req.params.id, {
         status,
         remarks,
-        approverUserId,
-        approverName,
+        approverUserId: sessionUserId,
+        approverName: finalApproverName,
       });
       if (!updated) {
         return res.status(404).json({ error: "Approval not found" });
