@@ -692,7 +692,7 @@ function RolesTab() {
                           }}
                           onCheckedChange={(checked) => {
                             if (checked) {
-                              setSelectedPermissions([...new Set([...selectedPermissions, ...resourcePermIds])]);
+                              setSelectedPermissions(Array.from(new Set([...selectedPermissions, ...resourcePermIds])));
                             } else {
                               setSelectedPermissions(selectedPermissions.filter((id) => !resourcePermIds.includes(id)));
                             }
