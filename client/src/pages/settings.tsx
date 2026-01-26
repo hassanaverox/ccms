@@ -199,14 +199,14 @@ export default function SettingsPage() {
     try {
       // Request presigned URL
       const urlResponse = await apiRequest("POST", "/api/uploads/request-url", {
-        fileName: file.name,
-        fileSize: file.size,
+        name: file.name,
+        size: file.size,
         contentType: file.type,
       });
       const urlData = await urlResponse.json();
 
       // Upload file to presigned URL
-      await fetch(urlData.uploadUrl, {
+      await fetch(urlData.uploadURL, {
         method: "PUT",
         body: file,
         headers: {
@@ -214,8 +214,9 @@ export default function SettingsPage() {
         },
       });
 
-      // Update organization with new logo path
-      const logoUrl = `/objects/uploads/${urlData.objectId}`;
+      // Update organization with new logo path - extract objectId from objectPath
+      const objectId = urlData.objectPath.split("/").pop();
+      const logoUrl = `/objects/uploads/${objectId}`;
       await updateOrgMutation.mutateAsync({
         name: orgData.name,
         shortName: orgData.shortName,
