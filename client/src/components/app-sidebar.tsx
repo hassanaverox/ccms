@@ -25,8 +25,14 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
+
+interface UserInfo {
+  fullName?: string;
+  email?: string;
+  profilePhoto?: string | null;
+}
 
 const mainNavItems = [
   { title: "Dashboard", icon: LayoutDashboard, href: "/" },
@@ -43,10 +49,18 @@ const managementItems = [
   { title: "Admin Settings", icon: Shield, href: "/admin-settings" },
 ];
 
-export function AppSidebar() {
+interface AppSidebarProps {
+  user?: UserInfo | null;
+}
+
+export function AppSidebar({ user }: AppSidebarProps) {
   const [location] = useLocation();
   const { state } = useSidebar();
   const isCollapsed = state === "collapsed";
+
+  const userInitials = user?.fullName
+    ? user.fullName.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2)
+    : "U";
 
   return (
     <Sidebar collapsible="icon">
@@ -133,16 +147,17 @@ export function AppSidebar() {
       <SidebarFooter className="border-t border-sidebar-border">
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton className="h-auto py-2">
+            <SidebarMenuButton className="h-auto py-2" data-testid="sidebar-user-profile">
               <Avatar className="h-7 w-7">
+                {user?.profilePhoto && <AvatarImage src={user.profilePhoto} alt={user.fullName || "User"} />}
                 <AvatarFallback className="text-xs bg-primary/10 text-primary">
-                  AU
+                  {userInitials}
                 </AvatarFallback>
               </Avatar>
               {!isCollapsed && (
                 <div className="flex-1 text-left min-w-0">
-                  <p className="text-sm font-medium truncate">Admin User</p>
-                  <p className="text-xs text-muted-foreground truncate">admin@averox.pk</p>
+                  <p className="text-sm font-medium truncate">{user?.fullName || "User"}</p>
+                  <p className="text-xs text-muted-foreground truncate">{user?.email || ""}</p>
                 </div>
               )}
             </SidebarMenuButton>

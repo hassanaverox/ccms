@@ -13,6 +13,7 @@ import { GlobalSearch } from "@/components/global-search";
 import { NotificationCenter } from "@/components/notification-center";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Plus, LogOut } from "lucide-react";
 import { Link } from "wouter";
 import type { Tenant, AlertWithDetails } from "@shared/schema";
@@ -68,6 +69,7 @@ function AppLayout() {
   });
 
   const [currentTenantId, setCurrentTenantId] = useState<string | null>(null);
+  const currentTenant = tenants.find(t => t.id === currentTenantId) || tenants[0] || null;
 
   useEffect(() => {
     if (tenants.length > 0 && !currentTenantId) {
@@ -169,14 +171,14 @@ function AppLayout() {
   return (
     <SidebarProvider style={sidebarStyle as React.CSSProperties}>
       <div className="flex h-screen w-full overflow-hidden">
-        <AppSidebar />
+        <AppSidebar user={user} />
         <div className="flex flex-col flex-1 min-w-0">
           <header className="flex items-center justify-between gap-4 px-4 py-2 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-0 z-40">
             <div className="flex items-center gap-3">
               <SidebarTrigger data-testid="button-sidebar-toggle" />
               <GlobalSearch />
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-3">
               <Link href="/cases/new">
                 <Button size="sm" className="hidden sm:flex" data-testid="button-quick-add-case">
                   <Plus className="h-4 w-4 mr-1" />
@@ -190,6 +192,17 @@ function AppLayout() {
                 onMarkAllRead={handleMarkAllRead}
               />
               <ThemeToggle />
+              {currentTenant && (
+                <div className="flex items-center gap-2 pl-2 border-l" data-testid="header-org-logo">
+                  <Avatar className="h-7 w-7">
+                    {currentTenant.logo && <AvatarImage src={currentTenant.logo} alt={currentTenant.shortName || currentTenant.name} />}
+                    <AvatarFallback className="text-xs bg-primary/10 text-primary">
+                      {currentTenant.shortName?.slice(0, 2) || currentTenant.name?.slice(0, 2) || "ORG"}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="text-sm font-medium hidden md:block">{currentTenant.shortName || currentTenant.name}</span>
+                </div>
+              )}
               <Button
                 size="icon"
                 variant="ghost"
