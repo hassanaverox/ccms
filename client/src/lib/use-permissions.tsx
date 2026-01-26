@@ -1,11 +1,14 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { UserWithDetails, UserEffectivePermissions } from "@shared/schema";
+import { apiRequest } from "./queryClient";
 
 interface AuthContextType {
   user: UserWithDetails | null;
   permissions: UserEffectivePermissions | null;
   isLoading: boolean;
+  isAuthenticated: boolean;
+  logout: () => Promise<void>;
   hasPermission: (resource: string, action: string) => boolean;
   getFieldVisibility: (entity: string, fieldName: string) => "visible" | "masked" | "hidden";
   canAccessRegion: (regionId: string | null) => boolean;
@@ -20,10 +23,28 @@ interface AuthResponse {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const { data, isLoading } = useQuery<AuthResponse>({
+  const queryClient = useQueryClient();
+  
+  const { data, isLoading, error } = useQuery<AuthResponse>({
     queryKey: ["/api/auth/me"],
     retry: false,
   });
+
+  const logoutMutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest("POST", "/api/auth/logout", {});
+    },
+    onSuccess: () => {
+      queryClient.clear();
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
+    },
+  });
+
+  const logout = async () => {
+    await logoutMutation.mutateAsync();
+  };
+
+  const isAuthenticated = !error && !!data?.user;
 
   const hasPermission = (resource: string, action: string): boolean => {
     if (!data?.permissions) return false;
@@ -69,6 +90,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user: data?.user || null,
         permissions: data?.permissions || null,
         isLoading,
+        isAuthenticated,
+        logout,
         hasPermission,
         getFieldVisibility,
         canAccessRegion,

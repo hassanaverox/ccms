@@ -1500,19 +1500,74 @@ export async function registerRoutes(
     }
   });
 
-  // Auth endpoint for current user (simulated - in production would use session)
+  // Auth: Login
+  app.post("/api/auth/login", async (req, res) => {
+    try {
+      const { username, password } = req.body;
+      if (!username || !password) {
+        return res.status(400).json({ error: "Username and password are required" });
+      }
+
+      const user = await storage.getUserByUsername(username);
+      if (!user) {
+        return res.status(401).json({ error: "Invalid username or password" });
+      }
+
+      // Verify password using bcrypt
+      const bcrypt = await import("bcrypt");
+      const passwordMatch = await bcrypt.compare(password, user.password);
+      if (!passwordMatch) {
+        return res.status(401).json({ error: "Invalid username or password" });
+      }
+
+      // Set session
+      req.session.userId = user.id;
+      req.session.tenantId = user.tenantId || undefined;
+
+      const userWithDetails = await storage.getUserWithDetails(user.id);
+      const permissions = await storage.getUserEffectivePermissions(user.id);
+      
+      res.json({ 
+        success: true, 
+        user: userWithDetails, 
+        permissions 
+      });
+    } catch (error) {
+      console.error("Login error:", error);
+      res.status(500).json({ error: "Login failed" });
+    }
+  });
+
+  // Auth: Logout
+  app.post("/api/auth/logout", (req, res) => {
+    req.session.destroy((err) => {
+      if (err) {
+        console.error("Logout error:", err);
+        return res.status(500).json({ error: "Logout failed" });
+      }
+      res.clearCookie("connect.sid");
+      res.json({ success: true });
+    });
+  });
+
+  // Auth: Get current user (requires session)
   app.get("/api/auth/me", async (req, res) => {
     try {
-      const tenantId = await getDefaultTenantId();
-      const users = await storage.getUsers(tenantId);
-      // Return first admin user for demo purposes
-      const adminUser = users.find((u) => u.role?.name === "super_admin") || users[0];
-      if (adminUser) {
-        const permissions = await storage.getUserEffectivePermissions(adminUser.id);
-        res.json({ user: adminUser, permissions });
-      } else {
-        res.status(401).json({ error: "No authenticated user" });
+      const userId = req.session.userId;
+      
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
       }
+
+      const user = await storage.getUserWithDetails(userId);
+      if (!user) {
+        // Session has invalid user, clear it
+        req.session.destroy(() => {});
+        return res.status(401).json({ error: "User not found" });
+      }
+
+      const permissions = await storage.getUserEffectivePermissions(userId);
+      res.json({ user, permissions });
     } catch (error) {
       console.error("Error fetching current user:", error);
       res.status(500).json({ error: "Failed to fetch current user" });

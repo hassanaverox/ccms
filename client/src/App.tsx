@@ -5,7 +5,7 @@ import { QueryClientProvider, useQuery, useMutation } from "@tanstack/react-quer
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/lib/theme-provider";
-import { AuthProvider } from "@/lib/use-permissions";
+import { AuthProvider, useAuth } from "@/lib/use-permissions";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -13,7 +13,7 @@ import { GlobalSearch } from "@/components/global-search";
 import { NotificationCenter } from "@/components/notification-center";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plus } from "lucide-react";
+import { Plus, LogOut } from "lucide-react";
 import { Link } from "wouter";
 import type { Tenant, AlertWithDetails } from "@shared/schema";
 
@@ -28,6 +28,7 @@ import LawyersPage from "@/pages/lawyers";
 import PendingApprovalsPage from "@/pages/pending-approvals";
 import SettingsPage from "@/pages/settings";
 import AdminSettingsPage from "@/pages/admin-settings";
+import LoginPage from "@/pages/login";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -51,13 +52,18 @@ function Router() {
 }
 
 function AppLayout() {
+  const { isAuthenticated, isLoading: authLoading, logout, user } = useAuth();
+  const [forceShowLogin, setForceShowLogin] = useState(false);
+
   const { data: tenants = [], isLoading: tenantsLoading } = useQuery<Tenant[]>({
     queryKey: ["/api/tenants"],
+    enabled: isAuthenticated,
   });
 
-  const { data: alerts = [], isLoading: alertsLoading, refetch: refetchAlerts } = useQuery<AlertWithDetails[]>({
+  const { data: alerts = [], refetch: refetchAlerts } = useQuery<AlertWithDetails[]>({
     queryKey: ["/api/alerts"],
     refetchInterval: 30000,
+    enabled: isAuthenticated,
   });
 
   const [currentTenantId, setCurrentTenantId] = useState<string | null>(null);
@@ -67,8 +73,6 @@ function AppLayout() {
       setCurrentTenantId(tenants[0].id);
     }
   }, [tenants, currentTenantId]);
-
-  const currentTenant = tenants.find((t) => t.id === currentTenantId) || null;
 
   const markReadMutation = useMutation({
     mutationFn: async (id: string) => {
@@ -104,14 +108,35 @@ function AppLayout() {
     refetchAlerts();
   };
 
-  const handleTenantChange = (tenant: Tenant) => {
-    setCurrentTenantId(tenant.id);
+  const handleLogout = async () => {
+    await logout();
+    setForceShowLogin(true);
+  };
+
+  const handleLoginSuccess = () => {
+    setForceShowLogin(false);
+    queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
   };
 
   const sidebarStyle = {
     "--sidebar-width": "16rem",
     "--sidebar-width-icon": "3rem",
   };
+
+  if (authLoading) {
+    return (
+      <div className="flex h-screen w-full items-center justify-center">
+        <div className="space-y-4 text-center">
+          <Skeleton className="h-10 w-10 rounded-full mx-auto" />
+          <Skeleton className="h-4 w-32" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated || forceShowLogin) {
+    return <LoginPage onLoginSuccess={handleLoginSuccess} />;
+  }
 
   if (tenantsLoading) {
     return (
@@ -148,6 +173,15 @@ function AppLayout() {
                 onMarkAllRead={handleMarkAllRead}
               />
               <ThemeToggle />
+              <Button
+                size="icon"
+                variant="ghost"
+                onClick={handleLogout}
+                title={`Logout ${user?.fullName || ''}`}
+                data-testid="button-logout"
+              >
+                <LogOut className="h-4 w-4" />
+              </Button>
             </div>
           </header>
           <main className="flex-1 overflow-auto bg-background">

@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import bcrypt from "bcrypt";
 import type {
   User, InsertUser,
   Tenant, InsertTenant,
@@ -684,14 +685,15 @@ export class MemStorage implements IStorage {
       this.fieldPermissions.set(id, { ...fp, id, tenantId: defaultTenantId, roleId: roleIds[4], createdAt: new Date() });
     });
 
-    // Seed Users with RBAC assignments
+    // Seed Users with RBAC assignments (passwords are hashed with bcrypt)
+    const hashPassword = (pwd: string) => bcrypt.hashSync(pwd, 10);
     const userData: InsertUser[] = [
-      { username: "admin", password: "admin123", fullName: "System Administrator", email: "admin@averox.com", roleId: roleIds[0], departmentId: departmentIds[0], tenantId: defaultTenantId, isActive: true },
-      { username: "manager.legal", password: "legal123", fullName: "Ahmad Raza", email: "ahmad.raza@hbl.com", roleId: roleIds[2], departmentId: departmentIds[0], tenantId: defaultTenantId, isActive: true },
-      { username: "manager.recovery", password: "recovery123", fullName: "Farah Khan", email: "farah.khan@hbl.com", roleId: roleIds[2], departmentId: departmentIds[1], tenantId: defaultTenantId, isActive: true },
-      { username: "user.karachi", password: "user123", fullName: "Ali Hassan", email: "ali.hassan@hbl.com", roleId: roleIds[3], departmentId: departmentIds[0], tenantId: defaultTenantId, isActive: true },
-      { username: "user.lahore", password: "user123", fullName: "Sana Malik", email: "sana.malik@hbl.com", roleId: roleIds[3], departmentId: departmentIds[0], tenantId: defaultTenantId, isActive: true },
-      { username: "viewer", password: "viewer123", fullName: "Viewer Account", email: "viewer@hbl.com", roleId: roleIds[4], departmentId: departmentIds[0], tenantId: defaultTenantId, isActive: true },
+      { username: "admin", password: hashPassword("admin123"), fullName: "System Administrator", email: "admin@averox.com", roleId: roleIds[0], departmentId: departmentIds[0], tenantId: defaultTenantId, isActive: true },
+      { username: "manager.legal", password: hashPassword("legal123"), fullName: "Ahmad Raza", email: "ahmad.raza@hbl.com", roleId: roleIds[2], departmentId: departmentIds[0], tenantId: defaultTenantId, isActive: true },
+      { username: "manager.recovery", password: hashPassword("recovery123"), fullName: "Farah Khan", email: "farah.khan@hbl.com", roleId: roleIds[2], departmentId: departmentIds[1], tenantId: defaultTenantId, isActive: true },
+      { username: "user.karachi", password: hashPassword("user123"), fullName: "Ali Hassan", email: "ali.hassan@hbl.com", roleId: roleIds[3], departmentId: departmentIds[0], tenantId: defaultTenantId, isActive: true },
+      { username: "user.lahore", password: hashPassword("user123"), fullName: "Sana Malik", email: "sana.malik@hbl.com", roleId: roleIds[3], departmentId: departmentIds[0], tenantId: defaultTenantId, isActive: true },
+      { username: "viewer", password: hashPassword("viewer123"), fullName: "Viewer Account", email: "viewer@hbl.com", roleId: roleIds[4], departmentId: departmentIds[0], tenantId: defaultTenantId, isActive: true },
     ];
     const userIds: string[] = [];
     userData.forEach((u) => {
