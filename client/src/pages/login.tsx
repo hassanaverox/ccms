@@ -24,6 +24,8 @@ export default function LoginPage({ onLoginSuccess }: LoginProps) {
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [showSignUp, setShowSignUp] = useState(false);
   const [signUpSuccess, setSignUpSuccess] = useState(false);
+  const [forgotPasswordEmail, setForgotPasswordEmail] = useState("");
+  const [forgotPasswordSuccess, setForgotPasswordSuccess] = useState(false);
 
   // Sign up form state
   const [signUpData, setSignUpData] = useState({
@@ -92,6 +94,22 @@ export default function LoginPage({ onLoginSuccess }: LoginProps) {
     },
   });
 
+  const forgotPasswordMutation = useMutation({
+    mutationFn: async (email: string) => {
+      const response = await apiRequest("POST", "/api/auth/forgot-password", { email });
+      return response.json();
+    },
+    onSuccess: (data) => {
+      if (data.success) {
+        setForgotPasswordSuccess(true);
+        setError("");
+      }
+    },
+    onError: (err: any) => {
+      setError(err.message || "Failed to send reset link. Please try again.");
+    },
+  });
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -130,8 +148,59 @@ export default function LoginPage({ onLoginSuccess }: LoginProps) {
     return name.split("_").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
   };
 
+  // Handle forgot password submit
+  const handleForgotPasswordSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    if (!forgotPasswordEmail.trim()) {
+      setError("Please enter your email address");
+      return;
+    }
+    forgotPasswordMutation.mutate(forgotPasswordEmail);
+  };
+
   // Forgot password view
   if (showForgotPassword) {
+    if (forgotPasswordSuccess) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-muted p-4">
+          <Card className="w-full max-w-md">
+            <CardHeader className="text-center space-y-4">
+              <div className="mx-auto">
+                <img 
+                  src={averoxLogo} 
+                  alt="Averox Legal" 
+                  className="h-16 w-auto object-contain"
+                />
+              </div>
+              <div className="flex justify-center">
+                <CheckCircle2 className="h-16 w-16 text-green-500" />
+              </div>
+              <div>
+                <CardTitle className="text-xl font-bold">Check Your Email</CardTitle>
+                <CardDescription className="mt-2">
+                  If an account exists with this email, you will receive password reset instructions shortly.
+                </CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <Button
+                className="w-full"
+                onClick={() => {
+                  setShowForgotPassword(false);
+                  setForgotPasswordSuccess(false);
+                  setForgotPasswordEmail("");
+                }}
+                data-testid="button-back-to-login"
+              >
+                Back to Sign In
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      );
+    }
+
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-muted p-4">
         <Card className="w-full max-w-md">
@@ -150,30 +219,58 @@ export default function LoginPage({ onLoginSuccess }: LoginProps) {
               </CardDescription>
             </div>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="reset-email">Email Address</Label>
-              <Input
-                id="reset-email"
-                type="email"
-                placeholder="Enter your email"
-                data-testid="input-reset-email"
-              />
-            </div>
-            <Button className="w-full" data-testid="button-send-reset">
-              Send Reset Link
-            </Button>
-            <Button
-              variant="ghost"
-              className="w-full"
-              onClick={() => setShowForgotPassword(false)}
-              data-testid="button-back-to-login"
-            >
-              Back to Sign In
-            </Button>
-            <p className="text-center text-sm text-muted-foreground">
-              Contact your system administrator if you need assistance.
-            </p>
+          <CardContent>
+            <form onSubmit={handleForgotPasswordSubmit} className="space-y-4">
+              {error && (
+                <Alert variant="destructive">
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              )}
+              <div className="space-y-2">
+                <Label htmlFor="reset-email">Email Address</Label>
+                <Input
+                  id="reset-email"
+                  type="email"
+                  placeholder="Enter your email"
+                  value={forgotPasswordEmail}
+                  onChange={(e) => setForgotPasswordEmail(e.target.value)}
+                  disabled={forgotPasswordMutation.isPending}
+                  data-testid="input-reset-email"
+                />
+              </div>
+              <Button 
+                type="submit" 
+                className="w-full" 
+                disabled={forgotPasswordMutation.isPending}
+                data-testid="button-send-reset"
+              >
+                {forgotPasswordMutation.isPending ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Sending...
+                  </>
+                ) : (
+                  "Send Reset Link"
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                className="w-full"
+                onClick={() => {
+                  setShowForgotPassword(false);
+                  setError("");
+                  setForgotPasswordEmail("");
+                }}
+                data-testid="button-back-to-login"
+              >
+                Back to Sign In
+              </Button>
+              <p className="text-center text-sm text-muted-foreground">
+                Contact your system administrator if you need assistance.
+              </p>
+            </form>
           </CardContent>
         </Card>
       </div>

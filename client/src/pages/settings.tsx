@@ -22,7 +22,9 @@ import {
   Palette,
   Save,
   Loader2,
-  Upload
+  Upload,
+  Mail,
+  TestTube
 } from "lucide-react";
 import { useTheme } from "@/lib/theme-provider";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -57,12 +59,24 @@ export default function SettingsPage() {
 
   const currentTenant = tenants[0];
   const currentUser = authData?.user;
+  const isAdmin = currentUser?.role?.name === "super_admin" || currentUser?.role?.name === "admin";
 
   // Organization form state
   const [orgData, setOrgData] = useState({
     name: "",
     shortName: "",
     logo: "",
+  });
+
+  // SMTP settings state
+  const [smtpData, setSmtpData] = useState({
+    smtpHost: "",
+    smtpPort: 587,
+    smtpUser: "",
+    smtpPassword: "",
+    smtpFromEmail: "",
+    smtpFromName: "",
+    smtpSecure: true,
   });
 
   // Profile form state
@@ -90,6 +104,15 @@ export default function SettingsPage() {
         name: currentTenant.name || "",
         shortName: currentTenant.shortName || "",
         logo: currentTenant.logo || "",
+      });
+      setSmtpData({
+        smtpHost: currentTenant.smtpHost || "",
+        smtpPort: currentTenant.smtpPort || 587,
+        smtpUser: currentTenant.smtpUser || "",
+        smtpPassword: currentTenant.smtpPassword || "",
+        smtpFromEmail: currentTenant.smtpFromEmail || "",
+        smtpFromName: currentTenant.smtpFromName || "",
+        smtpSecure: currentTenant.smtpSecure ?? true,
       });
     }
   }, [currentTenant]);
@@ -222,6 +245,81 @@ export default function SettingsPage() {
     updateProfileMutation.mutate(profileData);
   };
 
+  // SMTP mutations
+  const updateSmtpMutation = useMutation({
+    mutationFn: async (data: typeof smtpData) => {
+      const response = await apiRequest("PATCH", `/api/tenants/${currentTenant?.id}`, data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/tenants"] });
+      toast({
+        title: "Success",
+        description: "Email settings saved successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to save email settings",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const testSmtpMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", "/api/smtp/test", {
+        host: smtpData.smtpHost,
+        port: smtpData.smtpPort,
+        user: smtpData.smtpUser,
+        password: smtpData.smtpPassword,
+        fromEmail: smtpData.smtpFromEmail,
+        fromName: smtpData.smtpFromName,
+        secure: smtpData.smtpSecure,
+      });
+      return response.json();
+    },
+    onSuccess: (data) => {
+      if (data.success) {
+        toast({
+          title: "Success",
+          description: "SMTP connection test successful",
+        });
+      } else {
+        toast({
+          title: "Connection Failed",
+          description: data.error || "Could not connect to SMTP server",
+          variant: "destructive",
+        });
+      }
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to test SMTP connection",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleSaveSmtp = () => {
+    if (!currentTenant) return;
+    updateSmtpMutation.mutate(smtpData);
+  };
+
+  const handleTestSmtp = () => {
+    if (!smtpData.smtpHost || !smtpData.smtpUser || !smtpData.smtpPassword || !smtpData.smtpFromEmail) {
+      toast({
+        title: "Error",
+        description: "Please fill in all required SMTP fields first",
+        variant: "destructive",
+      });
+      return;
+    }
+    testSmtpMutation.mutate();
+  };
+
   const handleSaveNotifications = () => {
     toast({
       title: "Success",
@@ -252,6 +350,12 @@ export default function SettingsPage() {
             <Bell className="h-4 w-4 mr-2" />
             Notifications
           </TabsTrigger>
+          {isAdmin && (
+            <TabsTrigger value="email" data-testid="tab-email">
+              <Mail className="h-4 w-4 mr-2" />
+              Email Settings
+            </TabsTrigger>
+          )}
           <TabsTrigger value="appearance" data-testid="tab-appearance">
             <Palette className="h-4 w-4 mr-2" />
             Appearance
@@ -551,6 +655,144 @@ export default function SettingsPage() {
             </CardContent>
           </Card>
         </TabsContent>
+
+        {isAdmin && (
+        <TabsContent value="email" className="mt-6 space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Email Settings (SMTP)</CardTitle>
+              <CardDescription>
+                Configure email settings for notifications, password resets, and user registration emails.
+                These settings are used by Averox SMTP to send transactional emails.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="smtpHost">SMTP Host *</Label>
+                  <Input
+                    id="smtpHost"
+                    value={smtpData.smtpHost}
+                    onChange={(e) => setSmtpData({ ...smtpData, smtpHost: e.target.value })}
+                    placeholder="mail.averox.com"
+                    data-testid="input-smtp-host"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="smtpPort">SMTP Port</Label>
+                  <Input
+                    id="smtpPort"
+                    type="number"
+                    value={smtpData.smtpPort}
+                    onChange={(e) => setSmtpData({ ...smtpData, smtpPort: parseInt(e.target.value) || 587 })}
+                    placeholder="587"
+                    data-testid="input-smtp-port"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="smtpUser">SMTP Username *</Label>
+                  <Input
+                    id="smtpUser"
+                    value={smtpData.smtpUser}
+                    onChange={(e) => setSmtpData({ ...smtpData, smtpUser: e.target.value })}
+                    placeholder="noreply@yourbank.com"
+                    data-testid="input-smtp-user"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="smtpPassword">SMTP Password *</Label>
+                  <Input
+                    id="smtpPassword"
+                    type="password"
+                    value={smtpData.smtpPassword}
+                    onChange={(e) => setSmtpData({ ...smtpData, smtpPassword: e.target.value })}
+                    placeholder="Enter SMTP password"
+                    data-testid="input-smtp-password"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="smtpFromEmail">From Email Address *</Label>
+                  <Input
+                    id="smtpFromEmail"
+                    type="email"
+                    value={smtpData.smtpFromEmail}
+                    onChange={(e) => setSmtpData({ ...smtpData, smtpFromEmail: e.target.value })}
+                    placeholder="legal-system@yourbank.com"
+                    data-testid="input-smtp-from-email"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="smtpFromName">From Name</Label>
+                  <Input
+                    id="smtpFromName"
+                    value={smtpData.smtpFromName}
+                    onChange={(e) => setSmtpData({ ...smtpData, smtpFromName: e.target.value })}
+                    placeholder="Averox Legal System"
+                    data-testid="input-smtp-from-name"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center space-x-2">
+                <Switch
+                  id="smtpSecure"
+                  checked={smtpData.smtpSecure}
+                  onCheckedChange={(checked) => setSmtpData({ ...smtpData, smtpSecure: checked })}
+                  data-testid="switch-smtp-secure"
+                />
+                <Label htmlFor="smtpSecure">Use SSL/TLS (recommended for port 465)</Label>
+              </div>
+
+              <Separator />
+
+              <div className="flex flex-wrap gap-2 items-center justify-between">
+                <Button
+                  variant="outline"
+                  onClick={handleTestSmtp}
+                  disabled={testSmtpMutation.isPending}
+                  data-testid="button-test-smtp"
+                >
+                  {testSmtpMutation.isPending ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Testing...
+                    </>
+                  ) : (
+                    <>
+                      <TestTube className="h-4 w-4 mr-2" />
+                      Test Connection
+                    </>
+                  )}
+                </Button>
+
+                <Button
+                  onClick={handleSaveSmtp}
+                  disabled={updateSmtpMutation.isPending}
+                  data-testid="button-save-smtp"
+                >
+                  {updateSmtpMutation.isPending ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="h-4 w-4 mr-2" />
+                      Save Email Settings
+                    </>
+                  )}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+        )}
 
         <TabsContent value="appearance" className="mt-6 space-y-6">
           <Card>

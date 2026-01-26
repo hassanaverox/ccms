@@ -100,6 +100,13 @@ export const tenants = pgTable("tenants", {
   shortName: text("short_name").notNull(),
   logo: text("logo"),
   accentColor: text("accent_color").default("#0d9488"),
+  smtpHost: text("smtp_host"),
+  smtpPort: integer("smtp_port"),
+  smtpUser: text("smtp_user"),
+  smtpPassword: text("smtp_password"),
+  smtpFromEmail: text("smtp_from_email"),
+  smtpFromName: text("smtp_from_name"),
+  smtpSecure: boolean("smtp_secure").default(true),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -181,6 +188,8 @@ export const users = pgTable("users", {
   tenantId: varchar("tenant_id").references(() => tenants.id),
   isActive: boolean("is_active").default(true),
   status: text("status").default("approved"), // pending, approved, rejected - for registration workflow
+  passwordResetToken: text("password_reset_token"),
+  passwordResetExpiry: timestamp("password_reset_expiry"),
   lastLogin: timestamp("last_login"),
   createdAt: timestamp("created_at").defaultNow(),
 });

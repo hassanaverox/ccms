@@ -29,6 +29,7 @@ import PendingApprovalsPage from "@/pages/pending-approvals";
 import SettingsPage from "@/pages/settings";
 import AdminSettingsPage from "@/pages/admin-settings";
 import LoginPage from "@/pages/login";
+import ResetPasswordPage from "@/pages/reset-password";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -131,6 +132,22 @@ function AppLayout() {
           <Skeleton className="h-4 w-32" />
         </div>
       </div>
+    );
+  }
+
+  // Check for reset password token in URL
+  const urlParams = new URLSearchParams(window.location.search);
+  const resetToken = urlParams.get("token");
+
+  if (resetToken && window.location.pathname === "/reset-password") {
+    return (
+      <ResetPasswordPage 
+        token={resetToken} 
+        onSuccess={() => {
+          window.history.replaceState({}, "", "/");
+          setForceShowLogin(true);
+        }}
+      />
     );
   }
 

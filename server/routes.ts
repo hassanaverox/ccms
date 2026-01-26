@@ -2,6 +2,8 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { z } from "zod";
+import bcrypt from "bcrypt";
+import crypto from "crypto";
 import { 
   insertCaseSchema, insertHearingSchema, insertDocumentSchema, insertLawyerSchema, 
   insertCaseNoteSchema, insertAlertSchema, insertCasePartySchema,
@@ -11,6 +13,11 @@ import {
   insertUserSchema, insertFieldPermissionSchema
 } from "@shared/schema";
 import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
+import { 
+  getTenantEmailConfig, sendEmail, testSmtpConnection,
+  getPasswordResetEmail, getRegistrationPendingEmail, getRegistrationApprovedEmail,
+  getRegistrationRejectedEmail, getNewUserNotificationEmail
+} from "./email";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -40,12 +47,31 @@ export async function registerRoutes(
   // Tenants
   app.get("/api/tenants", async (req, res) => {
     try {
+      const userId = req.session.userId;
       const tenantId = req.session.tenantId;
       
       // If user has a session, return only their tenant
       if (tenantId) {
         const tenant = await storage.getTenant(tenantId);
-        res.json(tenant ? [tenant] : []);
+        if (!tenant) {
+          res.json([]);
+          return;
+        }
+
+        // Check if user is admin to include SMTP settings
+        let isAdmin = false;
+        if (userId) {
+          const currentUser = await storage.getUserWithDetails(userId);
+          isAdmin = currentUser?.role?.name === "super_admin" || currentUser?.role?.name === "admin";
+        }
+
+        // Strip SMTP credentials for non-admin users
+        if (!isAdmin) {
+          const { smtpHost, smtpPort, smtpUser, smtpPassword, smtpFromEmail, smtpFromName, smtpSecure, ...safeTenant } = tenant;
+          res.json([safeTenant]);
+        } else {
+          res.json([tenant]);
+        }
       } else {
         // For unauthenticated requests (like registration), return empty
         res.json([]);
@@ -62,6 +88,13 @@ export async function registerRoutes(
     shortName: z.string().min(1).optional(),
     logo: z.string().optional().nullable(),
     accentColor: z.string().optional(),
+    smtpHost: z.string().optional().nullable().or(z.literal("")),
+    smtpPort: z.number().optional().nullable(),
+    smtpUser: z.string().optional().nullable().or(z.literal("")),
+    smtpPassword: z.string().optional().nullable().or(z.literal("")),
+    smtpFromEmail: z.string().optional().nullable().or(z.literal("")),
+    smtpFromName: z.string().optional().nullable().or(z.literal("")),
+    smtpSecure: z.boolean().optional(),
   });
 
   app.patch("/api/tenants/:id", async (req, res) => {
@@ -92,24 +125,145 @@ export async function registerRoutes(
         return res.status(400).json({ error: errors });
       }
       
-      const { name, shortName, logo, accentColor } = validation.data;
-      
       const tenant = await storage.getTenant(id);
       if (!tenant) {
         return res.status(404).json({ error: "Organization not found" });
       }
+
+      const { name, shortName, logo, accentColor, smtpHost, smtpPort, smtpUser, smtpPassword, smtpFromEmail, smtpFromName, smtpSecure } = validation.data;
 
       const updated = await storage.updateTenant(id, {
         name: name !== undefined ? name : tenant.name,
         shortName: shortName !== undefined ? shortName : tenant.shortName,
         logo: logo !== undefined ? logo : tenant.logo,
         accentColor: accentColor !== undefined ? accentColor : tenant.accentColor,
+        smtpHost: smtpHost !== undefined ? (smtpHost || null) : tenant.smtpHost,
+        smtpPort: smtpPort !== undefined ? smtpPort : tenant.smtpPort,
+        smtpUser: smtpUser !== undefined ? (smtpUser || null) : tenant.smtpUser,
+        smtpPassword: smtpPassword !== undefined ? (smtpPassword || null) : tenant.smtpPassword,
+        smtpFromEmail: smtpFromEmail !== undefined ? (smtpFromEmail || null) : tenant.smtpFromEmail,
+        smtpFromName: smtpFromName !== undefined ? (smtpFromName || null) : tenant.smtpFromName,
+        smtpSecure: smtpSecure !== undefined ? smtpSecure : tenant.smtpSecure,
       });
 
       res.json(updated);
     } catch (error) {
       console.error("Error updating organization:", error);
       res.status(500).json({ error: "Failed to update organization" });
+    }
+  });
+
+  // Test SMTP connection
+  app.post("/api/smtp/test", async (req, res) => {
+    try {
+      const userId = req.session.userId;
+      const tenantId = req.session.tenantId;
+      if (!userId || !tenantId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
+      const currentUser = await storage.getUserWithDetails(userId);
+      if (!currentUser?.role || (currentUser.role.name !== "super_admin" && currentUser.role.name !== "admin")) {
+        return res.status(403).json({ error: "Admin access required" });
+      }
+
+      const { host, port, user, password, fromEmail, fromName, secure } = req.body;
+      
+      if (!host || !user || !password || !fromEmail) {
+        return res.status(400).json({ error: "Missing required SMTP configuration" });
+      }
+
+      const result = await testSmtpConnection({
+        host,
+        port: port || 587,
+        secure: secure ?? true,
+        user,
+        password,
+        fromEmail,
+        fromName: fromName || "Test",
+      });
+
+      res.json(result);
+    } catch (error) {
+      console.error("Error testing SMTP:", error);
+      res.status(500).json({ error: "Failed to test SMTP connection" });
+    }
+  });
+
+  // Forgot password - request reset
+  app.post("/api/auth/forgot-password", async (req, res) => {
+    try {
+      const { email } = req.body;
+      
+      if (!email) {
+        return res.status(400).json({ error: "Email is required" });
+      }
+
+      const user = await storage.getUserByEmail(email);
+      if (!user) {
+        return res.json({ success: true, message: "If an account exists with this email, a reset link will be sent." });
+      }
+
+      const token = crypto.randomBytes(32).toString("hex");
+      const expiry = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+
+      await storage.updateUser(user.id, {
+        passwordResetToken: token,
+        passwordResetExpiry: expiry,
+      } as any);
+
+      if (user.tenantId) {
+        const tenant = await storage.getTenant(user.tenantId);
+        if (tenant) {
+          const emailConfig = getTenantEmailConfig(tenant);
+          if (emailConfig) {
+            const resetLink = `${req.protocol}://${req.get('host')}/reset-password?token=${token}`;
+            const emailContent = getPasswordResetEmail(user.fullName, resetLink, tenant.name);
+            await sendEmail(emailConfig, email, emailContent.subject, emailContent.html);
+          }
+        }
+      }
+
+      res.json({ success: true, message: "If an account exists with this email, a reset link will be sent." });
+    } catch (error) {
+      console.error("Error in forgot password:", error);
+      res.status(500).json({ error: "Failed to process request" });
+    }
+  });
+
+  // Reset password with token
+  app.post("/api/auth/reset-password", async (req, res) => {
+    try {
+      const { token, newPassword } = req.body;
+      
+      if (!token || !newPassword) {
+        return res.status(400).json({ error: "Token and new password are required" });
+      }
+
+      if (newPassword.length < 6) {
+        return res.status(400).json({ error: "Password must be at least 6 characters" });
+      }
+
+      const user = await storage.getUserByResetToken(token);
+      if (!user) {
+        return res.status(400).json({ error: "Invalid or expired reset token" });
+      }
+
+      if (user.passwordResetExpiry && new Date(user.passwordResetExpiry) < new Date()) {
+        return res.status(400).json({ error: "Reset token has expired" });
+      }
+
+      const hashedPassword = await bcrypt.hash(newPassword, 10);
+      await storage.updateUser(user.id, {
+        password: hashedPassword,
+        passwordResetToken: null,
+        passwordResetExpiry: null,
+      } as any);
+
+      res.json({ success: true, message: "Password reset successfully" });
+    } catch (error) {
+      console.error("Error resetting password:", error);
+      res.status(500).json({ error: "Failed to reset password" });
     }
   });
 
@@ -1717,6 +1871,24 @@ export async function registerRoutes(
         status: "pending", // Pending admin approval
       });
 
+      // Send email notifications if SMTP is configured
+      const emailConfig = getTenantEmailConfig(defaultTenant);
+      if (emailConfig && email) {
+        // Send confirmation to user
+        const pendingEmail = getRegistrationPendingEmail(fullName, defaultTenant.name);
+        await sendEmail(emailConfig, email, pendingEmail.subject, pendingEmail.html);
+
+        // Notify admins about new registration
+        const adminUsers = await storage.getUsers(defaultTenant.id);
+        const admins = adminUsers.filter(u => u.role?.name === "super_admin" || u.role?.name === "admin");
+        for (const admin of admins) {
+          if (admin.email) {
+            const notifyEmail = getNewUserNotificationEmail(admin.fullName, fullName, email, defaultTenant.name);
+            await sendEmail(emailConfig, admin.email, notifyEmail.subject, notifyEmail.html);
+          }
+        }
+      }
+
       res.status(201).json({ 
         success: true, 
         message: "Registration submitted. Your account is pending admin approval.",
@@ -1793,11 +1965,29 @@ export async function registerRoutes(
         return res.status(403).json({ error: "Cannot approve users from other organizations" });
       }
 
+      // Get tenant for email config
+      const tenant = await storage.getTenant(tenantId);
+      const emailConfig = tenant ? getTenantEmailConfig(tenant) : null;
+
       if (approved) {
         await storage.updateUser(id, { status: "approved", isActive: true });
+        
+        // Send approval email
+        if (emailConfig && user.email) {
+          const approvalEmail = getRegistrationApprovedEmail(user.fullName, user.username, tenant!.name);
+          await sendEmail(emailConfig, user.email, approvalEmail.subject, approvalEmail.html);
+        }
+        
         res.json({ success: true, message: "User approved successfully" });
       } else {
         await storage.updateUser(id, { status: "rejected", isActive: false });
+        
+        // Send rejection email
+        if (emailConfig && user.email) {
+          const rejectionEmail = getRegistrationRejectedEmail(user.fullName, reason || "", tenant!.name);
+          await sendEmail(emailConfig, user.email, rejectionEmail.subject, rejectionEmail.html);
+        }
+        
         res.json({ success: true, message: "User registration rejected" });
       }
     } catch (error) {

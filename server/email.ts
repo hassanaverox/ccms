@@ -1,0 +1,168 @@
+import nodemailer from "nodemailer";
+import type { Tenant } from "@shared/schema";
+
+interface EmailConfig {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  password: string;
+  fromEmail: string;
+  fromName: string;
+}
+
+export async function createTransporter(config: EmailConfig) {
+  return nodemailer.createTransport({
+    host: config.host,
+    port: config.port,
+    secure: config.secure,
+    auth: {
+      user: config.user,
+      pass: config.password,
+    },
+  });
+}
+
+export function getTenantEmailConfig(tenant: Tenant): EmailConfig | null {
+  if (!tenant.smtpHost || !tenant.smtpUser || !tenant.smtpPassword || !tenant.smtpFromEmail) {
+    return null;
+  }
+  return {
+    host: tenant.smtpHost,
+    port: tenant.smtpPort || 587,
+    secure: tenant.smtpSecure ?? true,
+    user: tenant.smtpUser,
+    password: tenant.smtpPassword,
+    fromEmail: tenant.smtpFromEmail,
+    fromName: tenant.smtpFromName || tenant.name,
+  };
+}
+
+export async function sendEmail(
+  config: EmailConfig,
+  to: string,
+  subject: string,
+  html: string,
+  text?: string
+): Promise<boolean> {
+  try {
+    const transporter = await createTransporter(config);
+    await transporter.sendMail({
+      from: `"${config.fromName}" <${config.fromEmail}>`,
+      to,
+      subject,
+      text: text || html.replace(/<[^>]*>/g, ""),
+      html,
+    });
+    return true;
+  } catch (error) {
+    console.error("Email sending failed:", error);
+    return false;
+  }
+}
+
+export async function testSmtpConnection(config: EmailConfig): Promise<{ success: boolean; error?: string }> {
+  try {
+    const transporter = await createTransporter(config);
+    await transporter.verify();
+    return { success: true };
+  } catch (error: any) {
+    return { success: false, error: error.message };
+  }
+}
+
+export function getRegistrationPendingEmail(fullName: string, orgName: string): { subject: string; html: string } {
+  return {
+    subject: `Registration Submitted - ${orgName}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2 style="color: #0d9488;">Registration Submitted</h2>
+        <p>Dear ${fullName},</p>
+        <p>Your registration request has been submitted successfully and is pending admin approval.</p>
+        <p>You will receive another email once your account has been reviewed.</p>
+        <br>
+        <p>Best regards,</p>
+        <p><strong>${orgName} - Legal Case Management System</strong></p>
+      </div>
+    `,
+  };
+}
+
+export function getRegistrationApprovedEmail(fullName: string, username: string, orgName: string): { subject: string; html: string } {
+  return {
+    subject: `Account Approved - ${orgName}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2 style="color: #0d9488;">Account Approved</h2>
+        <p>Dear ${fullName},</p>
+        <p>Congratulations! Your account has been approved. You can now log in to the system.</p>
+        <p><strong>Username:</strong> ${username}</p>
+        <br>
+        <p>Best regards,</p>
+        <p><strong>${orgName} - Legal Case Management System</strong></p>
+      </div>
+    `,
+  };
+}
+
+export function getRegistrationRejectedEmail(fullName: string, reason: string, orgName: string): { subject: string; html: string } {
+  return {
+    subject: `Registration Update - ${orgName}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2 style="color: #dc2626;">Registration Not Approved</h2>
+        <p>Dear ${fullName},</p>
+        <p>We regret to inform you that your registration request was not approved.</p>
+        ${reason ? `<p><strong>Reason:</strong> ${reason}</p>` : ""}
+        <p>If you have any questions, please contact the administrator.</p>
+        <br>
+        <p>Best regards,</p>
+        <p><strong>${orgName} - Legal Case Management System</strong></p>
+      </div>
+    `,
+  };
+}
+
+export function getPasswordResetEmail(fullName: string, resetLink: string, orgName: string): { subject: string; html: string } {
+  return {
+    subject: `Password Reset Request - ${orgName}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2 style="color: #0d9488;">Password Reset Request</h2>
+        <p>Dear ${fullName},</p>
+        <p>We received a request to reset your password. Click the button below to create a new password:</p>
+        <p style="text-align: center; margin: 30px 0;">
+          <a href="${resetLink}" style="background-color: #0d9488; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">
+            Reset Password
+          </a>
+        </p>
+        <p>This link will expire in 1 hour for security reasons.</p>
+        <p>If you did not request this password reset, please ignore this email.</p>
+        <br>
+        <p>Best regards,</p>
+        <p><strong>${orgName} - Legal Case Management System</strong></p>
+      </div>
+    `,
+  };
+}
+
+export function getNewUserNotificationEmail(adminName: string, newUserName: string, newUserEmail: string, orgName: string): { subject: string; html: string } {
+  return {
+    subject: `New User Registration Pending - ${orgName}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2 style="color: #0d9488;">New User Registration</h2>
+        <p>Dear ${adminName},</p>
+        <p>A new user has registered and is awaiting your approval:</p>
+        <ul>
+          <li><strong>Name:</strong> ${newUserName}</li>
+          <li><strong>Email:</strong> ${newUserEmail || "Not provided"}</li>
+        </ul>
+        <p>Please log in to the system to review and approve this registration.</p>
+        <br>
+        <p>Best regards,</p>
+        <p><strong>${orgName} - Legal Case Management System</strong></p>
+      </div>
+    `,
+  };
+}
