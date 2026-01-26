@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Switch, Route } from "wouter";
+import { Switch, Route, useLocation } from "wouter";
 import { queryClient, apiRequest } from "./lib/queryClient";
 import { QueryClientProvider, useQuery, useMutation } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -55,6 +55,7 @@ function Router() {
 
 function AppLayout() {
   const { isAuthenticated, isLoading: authLoading, logout, user } = useAuth();
+  const [, setLocation] = useLocation();
   const [forceShowLogin, setForceShowLogin] = useState(false);
 
   const { data: tenants = [], isLoading: tenantsLoading } = useQuery<Tenant[]>({
@@ -119,6 +120,7 @@ function AppLayout() {
   const handleLoginSuccess = () => {
     setForceShowLogin(false);
     queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
+    setLocation("/");
   };
 
   const sidebarStyle = {

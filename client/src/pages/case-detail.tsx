@@ -121,6 +121,16 @@ export default function CaseDetailPage() {
     recoveryDate: new Date().toISOString().split("T")[0],
     notes: "",
   });
+  const [isCollateralDialogOpen, setIsCollateralDialogOpen] = useState(false);
+  const [collateralForm, setCollateralForm] = useState({
+    type: "immovable_property",
+    description: "",
+    estimatedValue: "",
+    currentValue: "",
+    valuationDate: new Date().toISOString().split("T")[0],
+    location: "",
+    notes: "",
+  });
   const [uploadedFilePath, setUploadedFilePath] = useState<string | null>(null);
   const { toast } = useToast();
   const { getFieldVisibility } = useAuth();
@@ -365,6 +375,32 @@ export default function CaseDetailPage() {
     },
   });
 
+  const createCollateralMutation = useMutation({
+    mutationFn: async (data: { type: string; description: string; estimatedValue: string; currentValue?: string; valuationDate: string; location?: string; notes?: string }) => {
+      return apiRequest("POST", "/api/collaterals", {
+        ...data,
+        caseId: params.id,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/cases", params.id] });
+      toast({
+        title: "Collateral added",
+        description: "The collateral has been successfully recorded.",
+      });
+      setIsCollateralDialogOpen(false);
+      setCollateralForm({ type: "immovable_property", description: "", estimatedValue: "", currentValue: "", valuationDate: new Date().toISOString().split("T")[0], location: "", notes: "" });
+      refetch();
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to add collateral. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleReassignCase = () => {
     if (!reassignForm.toLawyerId || !reassignForm.reason.trim()) {
       toast({
@@ -479,6 +515,18 @@ export default function CaseDetailPage() {
       return;
     }
     createRecoveryMutation.mutate(recoveryForm);
+  };
+
+  const handleAddCollateral = () => {
+    if (!collateralForm.description || !collateralForm.estimatedValue) {
+      toast({
+        title: "Error",
+        description: "Description and estimated value are required.",
+        variant: "destructive",
+      });
+      return;
+    }
+    createCollateralMutation.mutate(collateralForm);
   };
 
   const handleViewDocument = (doc: any) => {
@@ -905,7 +953,7 @@ export default function CaseDetailPage() {
             <TabsContent value="collateral" className="mt-4 space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-semibold">Securities & Collateral</h3>
-                <Button size="sm" variant="outline" data-testid="button-add-collateral">
+                <Button size="sm" variant="outline" onClick={() => setIsCollateralDialogOpen(true)} data-testid="button-add-collateral">
                   <Plus className="h-4 w-4 mr-1" />
                   Add Collateral
                 </Button>
@@ -1658,6 +1706,106 @@ export default function CaseDetailPage() {
             >
               {createRecoveryMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Record Recovery
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Collateral Dialog */}
+      <Dialog open={isCollateralDialogOpen} onOpenChange={setIsCollateralDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add Collateral</DialogTitle>
+            <DialogDescription>Record collateral or security for this case</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="collateral-type">Collateral Type *</Label>
+              <Select
+                value={collateralForm.type}
+                onValueChange={(value) => setCollateralForm({ ...collateralForm, type: value })}
+              >
+                <SelectTrigger id="collateral-type" data-testid="select-collateral-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="immovable_property">Immovable Property</SelectItem>
+                  <SelectItem value="vehicle">Vehicle</SelectItem>
+                  <SelectItem value="machinery">Machinery</SelectItem>
+                  <SelectItem value="stock">Stock/Inventory</SelectItem>
+                  <SelectItem value="government_securities">Government Securities</SelectItem>
+                  <SelectItem value="bank_guarantee">Bank Guarantee</SelectItem>
+                  <SelectItem value="personal_guarantee">Personal Guarantee</SelectItem>
+                  <SelectItem value="other">Other</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="collateral-description">Description *</Label>
+              <Textarea
+                id="collateral-description"
+                placeholder="Describe the collateral..."
+                value={collateralForm.description}
+                onChange={(e) => setCollateralForm({ ...collateralForm, description: e.target.value })}
+                data-testid="input-collateral-description"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="collateral-estimated-value">Estimated Value (PKR) *</Label>
+                <Input
+                  id="collateral-estimated-value"
+                  type="number"
+                  placeholder="0"
+                  value={collateralForm.estimatedValue}
+                  onChange={(e) => setCollateralForm({ ...collateralForm, estimatedValue: e.target.value })}
+                  data-testid="input-collateral-estimated-value"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="collateral-current-value">Current Value (PKR)</Label>
+                <Input
+                  id="collateral-current-value"
+                  type="number"
+                  placeholder="0"
+                  value={collateralForm.currentValue}
+                  onChange={(e) => setCollateralForm({ ...collateralForm, currentValue: e.target.value })}
+                  data-testid="input-collateral-current-value"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="collateral-valuation-date">Valuation Date</Label>
+              <Input
+                id="collateral-valuation-date"
+                type="date"
+                value={collateralForm.valuationDate}
+                onChange={(e) => setCollateralForm({ ...collateralForm, valuationDate: e.target.value })}
+                data-testid="input-collateral-valuation-date"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="collateral-location">Location</Label>
+              <Input
+                id="collateral-location"
+                placeholder="e.g., Plot 45-C, DHA Phase 5, Karachi"
+                value={collateralForm.location}
+                onChange={(e) => setCollateralForm({ ...collateralForm, location: e.target.value })}
+                data-testid="input-collateral-location"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsCollateralDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleAddCollateral}
+              disabled={createCollateralMutation.isPending}
+              data-testid="button-save-collateral"
+            >
+              {createCollateralMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Add Collateral
             </Button>
           </DialogFooter>
         </DialogContent>
