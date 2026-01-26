@@ -16,7 +16,7 @@ import { registerObjectStorageRoutes } from "./replit_integrations/object_storag
 import { 
   getTenantEmailConfig, sendEmail, testSmtpConnection,
   getPasswordResetEmail, getRegistrationPendingEmail, getRegistrationApprovedEmail,
-  getRegistrationRejectedEmail, getNewUserNotificationEmail
+  getRegistrationRejectedEmail, getNewUserNotificationEmail, getUserCreatedEmail
 } from "./email";
 
 export async function registerRoutes(
@@ -2248,11 +2248,65 @@ export async function registerRoutes(
     try {
       const tenantId = requireTenantId(req, res);
       if (!tenantId) return;
-      const validation = insertUserSchema.safeParse({ ...req.body, tenantId });
+      
+      // Validate password is provided and has minimum length
+      const plainPassword = req.body.password;
+      if (!plainPassword || plainPassword.length < 6) {
+        return res.status(400).json({ error: "Password must be at least 6 characters" });
+      }
+      
+      // Hash the password before storing
+      const hashedPassword = await bcrypt.hash(plainPassword, 10);
+      
+      // Set status to pending for admin approval
+      const userData = {
+        ...req.body,
+        tenantId,
+        password: hashedPassword,
+        status: 'pending',
+      };
+      
+      const validation = insertUserSchema.safeParse(userData);
       if (!validation.success) {
         return res.status(400).json({ error: "Invalid request data", details: validation.error.flatten() });
       }
+      
       const user = await storage.createUser(validation.data);
+      
+      // Send email notifications if SMTP is configured and user has email
+      const tenant = await storage.getTenant(tenantId);
+      if (tenant) {
+        const emailConfig = getTenantEmailConfig(tenant);
+        if (emailConfig && user.email) {
+          // Send credentials email to the new user
+          const credentialsEmail = getUserCreatedEmail(
+            user.fullName,
+            user.username,
+            plainPassword,
+            tenant.name
+          );
+          await sendEmail(emailConfig, user.email, credentialsEmail.subject, credentialsEmail.html);
+          
+          // Notify admins (both super_admin and admin roles) about new user pending approval
+          const superAdmins = await storage.getUsersByRole(tenantId, 'super_admin');
+          const admins = await storage.getUsersByRole(tenantId, 'admin');
+          const allAdmins = [...superAdmins, ...admins];
+          const currentUserId = (req.session as any)?.userId;
+          
+          for (const admin of allAdmins) {
+            if (admin.email && admin.id !== currentUserId) {
+              const notifyEmail = getNewUserNotificationEmail(
+                admin.fullName,
+                user.fullName,
+                user.email || '',
+                tenant.name
+              );
+              await sendEmail(emailConfig, admin.email, notifyEmail.subject, notifyEmail.html);
+            }
+          }
+        }
+      }
+      
       res.status(201).json(user);
     } catch (error) {
       console.error("Error creating user:", error);

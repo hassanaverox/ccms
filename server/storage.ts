@@ -201,6 +201,7 @@ export interface IStorage {
 
   // RBAC - User Management
   getUsers(tenantId: string): Promise<UserWithDetails[]>;
+  getUsersByRole(tenantId: string, systemRole: string): Promise<User[]>;
   getUserWithDetails(id: string): Promise<UserWithDetails | undefined>;
   updateUser(id: string, data: Partial<InsertUser>): Promise<User | undefined>;
   deleteUser(id: string): Promise<boolean>;
@@ -1615,6 +1616,15 @@ export class MemStorage implements IStorage {
   async getUsers(tenantId: string): Promise<UserWithDetails[]> {
     const users = Array.from(this.users.values()).filter((u) => u.tenantId === tenantId);
     return Promise.all(users.map((u) => this.getUserWithDetails(u.id))) as Promise<UserWithDetails[]>;
+  }
+
+  async getUsersByRole(tenantId: string, systemRole: string): Promise<User[]> {
+    return Array.from(this.users.values()).filter((u) => {
+      if (u.tenantId !== tenantId) return false;
+      if (!u.roleId) return false;
+      const role = this.roles.get(u.roleId);
+      return role && role.systemRole === systemRole;
+    });
   }
 
   async getUserWithDetails(id: string): Promise<UserWithDetails | undefined> {

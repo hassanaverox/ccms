@@ -166,3 +166,26 @@ export function getNewUserNotificationEmail(adminName: string, newUserName: stri
     `,
   };
 }
+
+export function getUserCreatedEmail(fullName: string, username: string, password: string, orgName: string): { subject: string; html: string } {
+  return {
+    subject: `Your Account Has Been Created - ${orgName}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2 style="color: #0d9488;">Welcome to ${orgName}</h2>
+        <p>Dear ${fullName},</p>
+        <p>An account has been created for you in the ${orgName} Legal Case Management System.</p>
+        <p>Your account is pending admin approval. Once approved, you can log in using the following credentials:</p>
+        <div style="background-color: #f3f4f6; padding: 16px; border-radius: 8px; margin: 20px 0;">
+          <p style="margin: 4px 0;"><strong>Username:</strong> ${username}</p>
+          <p style="margin: 4px 0;"><strong>Password:</strong> ${password}</p>
+        </div>
+        <p style="color: #dc2626;"><strong>Important:</strong> Please change your password after your first login for security purposes.</p>
+        <p>You will receive another email once your account has been approved.</p>
+        <br>
+        <p>Best regards,</p>
+        <p><strong>${orgName} - Legal Case Management System</strong></p>
+      </div>
+    `,
+  };
+}
