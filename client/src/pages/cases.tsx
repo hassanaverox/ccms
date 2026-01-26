@@ -289,7 +289,7 @@ export default function CasesPage() {
                       </p>
                     </TableCell>
                     <TableCell>
-                      <p className="text-sm">{caseItem.court?.name}</p>
+                      <p className="text-sm">{caseItem.court?.tier ? getCourtTierLabel(caseItem.court.tier) : "-"}</p>
                       <p className="text-xs text-muted-foreground">
                         {caseItem.court?.city}
                       </p>

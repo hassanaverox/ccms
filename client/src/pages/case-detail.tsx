@@ -1004,15 +1004,10 @@ export default function CaseDetailPage() {
             <CardContent className="space-y-3">
               <div>
                 <p className="text-sm text-muted-foreground">Court</p>
-                <p className="font-medium">{currentCase.court?.name}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Court Type</p>
-                <p className="font-medium">{getCourtTierLabel(currentCase.court?.tier || "")}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">City</p>
-                <p className="font-medium">{currentCase.court?.city}</p>
+                <p className="font-medium">
+                  {getCourtTierLabel(currentCase.court?.tier || "")}
+                  {currentCase.court?.city && `, ${currentCase.court.city}`}
+                </p>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Presiding Judge</p>
