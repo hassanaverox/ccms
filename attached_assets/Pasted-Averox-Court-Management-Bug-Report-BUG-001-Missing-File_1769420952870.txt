@@ -1,0 +1,63 @@
+Averox Court Management – Bug Report
+BUG-001: Missing File Upload Option in Case Edit – Document Section
+Description: While editing a case, the Documents section only shows text fields and does not provide any option to upload a file.
+
+Actual Result: No file upload option is shown.
+
+Expected Result: A file upload option should be available and uploaded files should appear as a document card.
+
+Impact: Users cannot attach or update documents in an existing case.
+
+BUG-002: Court Room Not Displayed When Hearing Is Scheduled via Add Case Flow
+Description: When a hearing is scheduled during the Add Case process, court room information is not displayed after saving.
+
+Actual Result: Only Next Hearing Date is displayed.
+
+Expected Result: Court Room details should be shown along with the Next Hearing Date.
+
+Impact: Hearing information remains incomplete.
+
+BUG-003: Missing Select All Checkbox at Module Level in Role Permissions
+Description: Roles & Permissions screen lacks a module-level checkbox to select all permissions at once.
+
+Actual Result: Permissions must be selected individually.
+
+Expected Result: A Select All checkbox should be available beside each module name.
+
+Impact: Role configuration is slow and error-prone.
+
+BUG-004: Main Search Bar Not Working
+Description: The main search bar does not return results or trigger any search action.
+
+Actual Result: No search is performed.
+
+Expected Result: Search should return relevant cases, hearings, or records.
+
+Impact: Users cannot quickly find records.
+
+BUG-005: Tick and Cross Actions Not Working in Alerts
+Description: Tick and Cross icons in Alerts module do not perform any action when clicked.
+
+Actual Result: Alert status does not change.
+
+Expected Result: Tick should mark alert as completed and Cross should dismiss it.
+
+Impact: Alerts cannot be managed properly.
+
+BUG-006: Documents Not Opening When Clicked
+Description: Clicking on document cards does not open or download the document.
+
+Actual Result: No action is triggered on click.
+
+Expected Result: Documents should open in preview or a new tab.
+
+Impact: Users cannot access important documents.
+
+BUG-007: Add Expense and Add Recovery Not Working in Financial Section
+Description: Add Expense and Add Recovery buttons do not open any form in the Financial section.
+
+Actual Result: Buttons are unresponsive.
+
+Expected Result: A form should open to add expense or recovery details.
+
+Impact: Financial records cannot be maintained.

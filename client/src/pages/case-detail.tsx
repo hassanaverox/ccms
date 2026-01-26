@@ -12,6 +12,7 @@ import { Separator } from "@/components/ui/separator";
 import { StatusBadge } from "@/components/status-badge";
 import { HearingCard } from "@/components/hearing-card";
 import { DocumentCard } from "@/components/document-card";
+import { ObjectUploader } from "@/components/ObjectUploader";
 import { CaseTimeline } from "@/components/case-timeline";
 import {
   Dialog,
@@ -76,6 +77,9 @@ export default function CaseDetailPage() {
     title: "",
     category: "pleading",
     fileName: "",
+    fileSize: 0,
+    fileType: "",
+    filePath: "",
   });
   const [hearingForm, setHearingForm] = useState({
     hearingDate: "",
@@ -102,6 +106,22 @@ export default function CaseDetailPage() {
     reason: "",
     notes: "",
   });
+  const [isExpenseDialogOpen, setIsExpenseDialogOpen] = useState(false);
+  const [expenseForm, setExpenseForm] = useState({
+    description: "",
+    amount: "",
+    category: "legal_fees",
+    expenseDate: new Date().toISOString().split("T")[0],
+    notes: "",
+  });
+  const [isRecoveryDialogOpen, setIsRecoveryDialogOpen] = useState(false);
+  const [recoveryForm, setRecoveryForm] = useState({
+    recoveryType: "partial",
+    amount: "",
+    recoveryDate: new Date().toISOString().split("T")[0],
+    notes: "",
+  });
+  const [uploadedFilePath, setUploadedFilePath] = useState<string | null>(null);
   const { toast } = useToast();
   const { getFieldVisibility } = useAuth();
 
@@ -137,12 +157,13 @@ export default function CaseDetailPage() {
   });
 
   const createDocumentMutation = useMutation({
-    mutationFn: async (data: { title: string; category: string; fileName: string }) => {
+    mutationFn: async (data: { title: string; category: string; fileName: string; fileSize?: number; fileType?: string; filePath?: string }) => {
       return apiRequest("POST", "/api/documents", {
         ...data,
         caseId: params.id,
-        fileSize: Math.floor(Math.random() * 500000) + 100000,
-        fileType: "application/pdf",
+        fileSize: data.fileSize || 0,
+        fileType: data.fileType || "application/octet-stream",
+        filePath: data.filePath || null,
         version: 1,
       });
     },
@@ -154,7 +175,7 @@ export default function CaseDetailPage() {
         description: "The document has been successfully added.",
       });
       setIsDocumentDialogOpen(false);
-      setDocumentForm({ title: "", category: "pleading", fileName: "" });
+      setDocumentForm({ title: "", category: "pleading", fileName: "", fileSize: 0, fileType: "", filePath: "" });
       refetch();
     },
     onError: () => {
@@ -292,6 +313,58 @@ export default function CaseDetailPage() {
     },
   });
 
+  const createExpenseMutation = useMutation({
+    mutationFn: async (data: { description: string; amount: string; category: string; expenseDate: string; notes?: string }) => {
+      return apiRequest("POST", "/api/expenses", {
+        ...data,
+        caseId: params.id,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/cases", params.id] });
+      toast({
+        title: "Expense added",
+        description: "The expense has been successfully recorded.",
+      });
+      setIsExpenseDialogOpen(false);
+      setExpenseForm({ description: "", amount: "", category: "legal_fees", expenseDate: new Date().toISOString().split("T")[0], notes: "" });
+      refetch();
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to add expense. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const createRecoveryMutation = useMutation({
+    mutationFn: async (data: { recoveryType: string; amount: string; recoveryDate: string; notes?: string }) => {
+      return apiRequest("POST", "/api/recoveries", {
+        ...data,
+        caseId: params.id,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/cases", params.id] });
+      toast({
+        title: "Recovery recorded",
+        description: "The recovery has been successfully recorded.",
+      });
+      setIsRecoveryDialogOpen(false);
+      setRecoveryForm({ recoveryType: "partial", amount: "", recoveryDate: new Date().toISOString().split("T")[0], notes: "" });
+      refetch();
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to record recovery. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleReassignCase = () => {
     if (!reassignForm.toLawyerId || !reassignForm.reason.trim()) {
       toast({
@@ -317,10 +390,18 @@ export default function CaseDetailPage() {
   };
 
   const handleUploadDocument = () => {
-    if (!documentForm.title.trim() || !documentForm.fileName.trim()) {
+    if (!documentForm.title.trim()) {
       toast({
         title: "Error",
-        description: "Title and file name are required.",
+        description: "Document title is required.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (!documentForm.fileName) {
+      toast({
+        title: "Error",
+        description: "Please upload a file first.",
         variant: "destructive",
       });
       return;
@@ -374,6 +455,57 @@ export default function CaseDetailPage() {
       id: hearingNotesId,
       notes: hearingNotesContent,
     });
+  };
+
+  const handleAddExpense = () => {
+    if (!expenseForm.description.trim() || !expenseForm.amount) {
+      toast({
+        title: "Error",
+        description: "Description and amount are required.",
+        variant: "destructive",
+      });
+      return;
+    }
+    createExpenseMutation.mutate(expenseForm);
+  };
+
+  const handleAddRecovery = () => {
+    if (!recoveryForm.amount) {
+      toast({
+        title: "Error",
+        description: "Recovery amount is required.",
+        variant: "destructive",
+      });
+      return;
+    }
+    createRecoveryMutation.mutate(recoveryForm);
+  };
+
+  const handleViewDocument = (doc: any) => {
+    if (doc.filePath) {
+      window.open(doc.filePath, "_blank");
+    } else {
+      toast({
+        title: "Document Preview",
+        description: `No file uploaded for "${doc.title}". Please upload a file first.`,
+      });
+    }
+  };
+
+  const handleDownloadDocument = (doc: any) => {
+    if (doc.filePath) {
+      const link = document.createElement("a");
+      link.href = doc.filePath;
+      link.download = doc.fileName || "document";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } else {
+      toast({
+        title: "Download",
+        description: `No file uploaded for "${doc.title}". Please upload a file first.`,
+      });
+    }
   };
 
   if (isLoading || !caseData) {
@@ -676,14 +808,50 @@ export default function CaseDetailPage() {
                         />
                       </div>
                       <div className="space-y-2">
-                        <Label htmlFor="doc-filename">File Name *</Label>
-                        <Input
-                          id="doc-filename"
-                          placeholder="e.g., written_statement.pdf"
-                          value={documentForm.fileName}
-                          onChange={(e) => setDocumentForm({ ...documentForm, fileName: e.target.value })}
-                          data-testid="input-document-filename"
-                        />
+                        <Label>Upload File</Label>
+                        <ObjectUploader
+                          maxNumberOfFiles={1}
+                          maxFileSize={20971520}
+                          onGetUploadParameters={async (file) => {
+                            const res = await fetch("/api/object-storage/presigned-upload", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                name: file.name,
+                                size: file.size,
+                                contentType: file.type,
+                              }),
+                            });
+                            const data = await res.json();
+                            return { method: "PUT" as const, url: data.uploadURL };
+                          }}
+                          onComplete={(result) => {
+                            if (result.successful && result.successful.length > 0) {
+                              const uploadedFile = result.successful[0];
+                              const meta = uploadedFile.response?.body as any;
+                              setDocumentForm(prev => ({
+                                ...prev,
+                                fileName: uploadedFile.name || "",
+                                fileSize: uploadedFile.size || 0,
+                                fileType: uploadedFile.type || "application/octet-stream",
+                                filePath: meta?.objectPath || `/documents/${uploadedFile.name}`,
+                              }));
+                              toast({
+                                title: "File uploaded",
+                                description: `"${uploadedFile.name}" uploaded successfully.`,
+                              });
+                            }
+                          }}
+                          buttonClassName="w-full"
+                        >
+                          <Upload className="h-4 w-4 mr-2" />
+                          {documentForm.fileName ? documentForm.fileName : "Select File to Upload"}
+                        </ObjectUploader>
+                        {documentForm.fileName && (
+                          <p className="text-sm text-muted-foreground">
+                            Selected: {documentForm.fileName} ({(documentForm.fileSize / 1024).toFixed(1)} KB)
+                          </p>
+                        )}
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="doc-category">Category</Label>
@@ -726,18 +894,8 @@ export default function CaseDetailPage() {
                   <DocumentCard
                     key={doc.id}
                     document={doc}
-                    onView={() => {
-                      toast({
-                        title: "Document Preview",
-                        description: `"${doc.title}" - Document preview requires file upload integration. This is demo data.`,
-                      });
-                    }}
-                    onDownload={() => {
-                      toast({
-                        title: "Download",
-                        description: `"${doc.fileName}" - Download requires file storage integration. This is demo data.`,
-                      });
-                    }}
+                    onView={() => handleViewDocument(doc)}
+                    onDownload={() => handleDownloadDocument(doc)}
                     onDelete={() => setDeleteDocumentId(doc.id)}
                   />
                 ))}
@@ -922,7 +1080,7 @@ export default function CaseDetailPage() {
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between">
                   <CardTitle className="text-lg">Expenses</CardTitle>
-                  <Button size="sm" variant="outline" data-testid="button-add-expense">
+                  <Button size="sm" variant="outline" onClick={() => setIsExpenseDialogOpen(true)} data-testid="button-add-expense">
                     <Plus className="h-4 w-4 mr-1" />
                     Add Expense
                   </Button>
@@ -954,7 +1112,7 @@ export default function CaseDetailPage() {
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between">
                   <CardTitle className="text-lg">Recoveries</CardTitle>
-                  <Button size="sm" variant="outline" data-testid="button-add-recovery">
+                  <Button size="sm" variant="outline" onClick={() => setIsRecoveryDialogOpen(true)} data-testid="button-add-recovery">
                     <Plus className="h-4 w-4 mr-1" />
                     Add Recovery
                   </Button>
@@ -1022,6 +1180,11 @@ export default function CaseDetailPage() {
                 <div>
                   <p className="text-sm text-muted-foreground">Next Hearing</p>
                   <p className="font-medium text-primary">{formatDate(currentCase.nextHearingDate)}</p>
+                  {currentCase.hearings && currentCase.hearings.length > 0 && currentCase.hearings[0]?.courtRoom && (
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Court Room: {currentCase.hearings[0].courtRoom}
+                    </p>
+                  )}
                 </div>
               )}
             </CardContent>
@@ -1329,6 +1492,172 @@ export default function CaseDetailPage() {
             >
               {reassignCaseMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Reassign Case
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Expense Dialog */}
+      <Dialog open={isExpenseDialogOpen} onOpenChange={setIsExpenseDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add Expense</DialogTitle>
+            <DialogDescription>Record an expense for this case</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="expense-description">Description *</Label>
+              <Input
+                id="expense-description"
+                placeholder="e.g., Court filing fees"
+                value={expenseForm.description}
+                onChange={(e) => setExpenseForm({ ...expenseForm, description: e.target.value })}
+                data-testid="input-expense-description"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="expense-amount">Amount (PKR) *</Label>
+                <Input
+                  id="expense-amount"
+                  type="number"
+                  placeholder="0"
+                  value={expenseForm.amount}
+                  onChange={(e) => setExpenseForm({ ...expenseForm, amount: e.target.value })}
+                  data-testid="input-expense-amount"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="expense-date">Date</Label>
+                <Input
+                  id="expense-date"
+                  type="date"
+                  value={expenseForm.expenseDate}
+                  onChange={(e) => setExpenseForm({ ...expenseForm, expenseDate: e.target.value })}
+                  data-testid="input-expense-date"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="expense-category">Category</Label>
+              <Select
+                value={expenseForm.category}
+                onValueChange={(value) => setExpenseForm({ ...expenseForm, category: value })}
+              >
+                <SelectTrigger data-testid="select-expense-category">
+                  <SelectValue placeholder="Select category" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="legal_fees">Legal Fees</SelectItem>
+                  <SelectItem value="court_fees">Court Fees</SelectItem>
+                  <SelectItem value="filing_fees">Filing Fees</SelectItem>
+                  <SelectItem value="travel">Travel</SelectItem>
+                  <SelectItem value="documentation">Documentation</SelectItem>
+                  <SelectItem value="consultation">Consultation</SelectItem>
+                  <SelectItem value="miscellaneous">Miscellaneous</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="expense-notes">Notes</Label>
+              <Textarea
+                id="expense-notes"
+                placeholder="Additional details..."
+                value={expenseForm.notes}
+                onChange={(e) => setExpenseForm({ ...expenseForm, notes: e.target.value })}
+                className="min-h-[60px]"
+                data-testid="input-expense-notes"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsExpenseDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleAddExpense}
+              disabled={createExpenseMutation.isPending}
+              data-testid="button-save-expense"
+            >
+              {createExpenseMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Add Expense
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Recovery Dialog */}
+      <Dialog open={isRecoveryDialogOpen} onOpenChange={setIsRecoveryDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Record Recovery</DialogTitle>
+            <DialogDescription>Record a recovery amount for this case</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="recovery-type">Recovery Type</Label>
+              <Select
+                value={recoveryForm.recoveryType}
+                onValueChange={(value) => setRecoveryForm({ ...recoveryForm, recoveryType: value })}
+              >
+                <SelectTrigger data-testid="select-recovery-type">
+                  <SelectValue placeholder="Select type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="partial">Partial Recovery</SelectItem>
+                  <SelectItem value="full">Full Recovery</SelectItem>
+                  <SelectItem value="settlement">Settlement</SelectItem>
+                  <SelectItem value="execution">Execution</SelectItem>
+                  <SelectItem value="collateral_sale">Collateral Sale</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="recovery-amount">Amount (PKR) *</Label>
+                <Input
+                  id="recovery-amount"
+                  type="number"
+                  placeholder="0"
+                  value={recoveryForm.amount}
+                  onChange={(e) => setRecoveryForm({ ...recoveryForm, amount: e.target.value })}
+                  data-testid="input-recovery-amount"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="recovery-date">Date</Label>
+                <Input
+                  id="recovery-date"
+                  type="date"
+                  value={recoveryForm.recoveryDate}
+                  onChange={(e) => setRecoveryForm({ ...recoveryForm, recoveryDate: e.target.value })}
+                  data-testid="input-recovery-date"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="recovery-notes">Notes</Label>
+              <Textarea
+                id="recovery-notes"
+                placeholder="Additional details..."
+                value={recoveryForm.notes}
+                onChange={(e) => setRecoveryForm({ ...recoveryForm, notes: e.target.value })}
+                className="min-h-[60px]"
+                data-testid="input-recovery-notes"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsRecoveryDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleAddRecovery}
+              disabled={createRecoveryMutation.isPending}
+              data-testid="button-save-recovery"
+            >
+              {createRecoveryMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Record Recovery
             </Button>
           </DialogFooter>
         </DialogContent>

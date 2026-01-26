@@ -673,13 +673,39 @@ function RolesTab() {
             <div className="space-y-2">
               <Label>Permissions</Label>
               <ScrollArea className="h-64 border rounded-md p-4">
-                {resourceGroups.map((resource) => (
-                  <div key={resource} className="mb-4">
-                    <h4 className="font-medium mb-2 capitalize">{resource}</h4>
-                    <div className="grid grid-cols-3 gap-2 ml-4">
-                      {allPermissions
-                        .filter((p) => p.resource === resource)
-                        .map((perm) => (
+                {resourceGroups.map((resource) => {
+                  const resourcePerms = allPermissions.filter((p) => p.resource === resource);
+                  const resourcePermIds = resourcePerms.map(p => p.id);
+                  const allSelected = resourcePermIds.every(id => selectedPermissions.includes(id));
+                  const someSelected = resourcePermIds.some(id => selectedPermissions.includes(id)) && !allSelected;
+                  
+                  return (
+                    <div key={resource} className="mb-4">
+                      <div className="flex items-center space-x-2 mb-2">
+                        <Checkbox
+                          id={`perm-all-${resource}`}
+                          checked={allSelected}
+                          ref={(el) => {
+                            if (el) {
+                              (el as HTMLButtonElement).dataset.indeterminate = someSelected.toString();
+                            }
+                          }}
+                          onCheckedChange={(checked) => {
+                            if (checked) {
+                              setSelectedPermissions([...new Set([...selectedPermissions, ...resourcePermIds])]);
+                            } else {
+                              setSelectedPermissions(selectedPermissions.filter((id) => !resourcePermIds.includes(id)));
+                            }
+                          }}
+                          data-testid={`checkbox-select-all-${resource}`}
+                        />
+                        <label htmlFor={`perm-all-${resource}`} className="font-medium capitalize cursor-pointer">{resource}</label>
+                        <span className="text-xs text-muted-foreground">
+                          ({resourcePermIds.filter(id => selectedPermissions.includes(id)).length}/{resourcePermIds.length})
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 ml-6">
+                        {resourcePerms.map((perm) => (
                           <div key={perm.id} className="flex items-center space-x-2">
                             <Checkbox
                               id={`perm-${perm.id}`}
@@ -695,9 +721,10 @@ function RolesTab() {
                             <label htmlFor={`perm-${perm.id}`} className="text-sm capitalize">{perm.action}</label>
                           </div>
                         ))}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </ScrollArea>
             </div>
           </div>

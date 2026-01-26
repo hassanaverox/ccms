@@ -326,6 +326,74 @@ export async function registerRoutes(
     }
   });
 
+  // Global Search API
+  app.get("/api/search", async (req, res) => {
+    try {
+      const tenantId = await getDefaultTenantId();
+      const query = (req.query.q as string || "").toLowerCase().trim();
+      
+      if (!query || query.length < 2) {
+        return res.json({ cases: [], hearings: [], lawyers: [] });
+      }
+      
+      const allCases = await storage.getCases(tenantId);
+      const allLawyers = await storage.getLawyers(tenantId);
+      const allHearings = await storage.getHearings();
+      
+      // Search cases
+      const matchedCases = allCases.filter(c => 
+        c.caseNumber?.toLowerCase().includes(query) ||
+        c.title?.toLowerCase().includes(query) ||
+        c.defendant?.toLowerCase().includes(query) ||
+        c.plaintiff?.toLowerCase().includes(query) ||
+        c.judgeName?.toLowerCase().includes(query) ||
+        c.accountNumber?.toLowerCase().includes(query)
+      ).slice(0, 5).map(c => ({
+        id: c.id,
+        type: "case" as const,
+        title: c.title || `Case #${c.caseNumber}`,
+        subtitle: `Case No: ${c.caseNumber}`,
+      }));
+      
+      // Search hearings
+      const matchedHearings = allHearings.filter(h => 
+        h.purpose?.toLowerCase().includes(query) ||
+        h.courtRoom?.toLowerCase().includes(query) ||
+        h.judgeName?.toLowerCase().includes(query)
+      ).slice(0, 3).map(h => {
+        const caseInfo = allCases.find(c => c.id === h.caseId);
+        return {
+          id: h.id,
+          caseId: h.caseId,
+          type: "hearing" as const,
+          title: `Hearing - ${caseInfo?.title || 'Unknown Case'}`,
+          subtitle: `${new Date(h.hearingDate).toLocaleDateString('en-GB')} ${h.courtRoom ? `at ${h.courtRoom}` : ''}`,
+        };
+      });
+      
+      // Search lawyers
+      const matchedLawyers = allLawyers.filter(l => 
+        l.name?.toLowerCase().includes(query) ||
+        l.email?.toLowerCase().includes(query) ||
+        l.barCouncilId?.toLowerCase().includes(query)
+      ).slice(0, 3).map(l => ({
+        id: l.id,
+        type: "lawyer" as const,
+        title: l.name,
+        subtitle: l.barCouncilId || l.email || '',
+      }));
+      
+      res.json({
+        cases: matchedCases,
+        hearings: matchedHearings,
+        lawyers: matchedLawyers,
+      });
+    } catch (error) {
+      console.error("Error searching:", error);
+      res.status(500).json({ error: "Search failed" });
+    }
+  });
+
   // Cases
   app.get("/api/cases", async (req, res) => {
     try {
