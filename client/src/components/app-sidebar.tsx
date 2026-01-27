@@ -10,6 +10,7 @@ import {
   Scale,
   Shield,
   ClipboardCheck,
+  GraduationCap,
 } from "lucide-react";
 import averoxLogo from "@assets/averox_logo_origingal_file_1768895505113.png";
 import {
@@ -91,6 +92,8 @@ export function AppSidebar({ user }: AppSidebarProps) {
     ...(pendingApprovalsCount > 0 ? [{ title: "Pending Approvals", icon: ClipboardCheck, href: "/pending-approvals", badge: pendingApprovalsCount }] : []),
     // Settings - show to all authenticated users (their own settings)
     { title: "Settings", icon: Settings, href: "/settings" },
+    // Training Guide - show to all authenticated users
+    { title: "Training Guide", icon: GraduationCap, href: "/training" },
     // Admin Settings - only show to admins (hierarchyLevel >= 80)
     ...(isAdmin ? [{ title: "Admin Settings", icon: Shield, href: "/admin-settings" }] : []),
   ];

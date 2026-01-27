@@ -29,6 +29,7 @@ import LawyersPage from "@/pages/lawyers";
 import PendingApprovalsPage from "@/pages/pending-approvals";
 import SettingsPage from "@/pages/settings";
 import AdminSettingsPage from "@/pages/admin-settings";
+import TrainingPage from "@/pages/training";
 import LoginPage from "@/pages/login";
 import ResetPasswordPage from "@/pages/reset-password";
 import NotFound from "@/pages/not-found";
@@ -48,6 +49,7 @@ function Router() {
       <Route path="/pending-approvals" component={PendingApprovalsPage} />
       <Route path="/settings" component={SettingsPage} />
       <Route path="/admin-settings" component={AdminSettingsPage} />
+      <Route path="/training" component={TrainingPage} />
       <Route component={NotFound} />
     </Switch>
   );
