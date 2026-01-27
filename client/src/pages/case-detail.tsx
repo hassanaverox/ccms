@@ -12,7 +12,7 @@ import { Separator } from "@/components/ui/separator";
 import { StatusBadge } from "@/components/status-badge";
 import { HearingCard } from "@/components/hearing-card";
 import { DocumentCard } from "@/components/document-card";
-import { ObjectUploader } from "@/components/ObjectUploader";
+import { DocumentUploader } from "@/components/DocumentUploader";
 import { CaseTimeline } from "@/components/case-timeline";
 import {
   Dialog,
@@ -788,47 +788,37 @@ export default function CaseDetailPage() {
                       </div>
                       <div className="space-y-2">
                         <Label>Upload File</Label>
-                        <ObjectUploader
-                          maxNumberOfFiles={1}
-                          maxFileSize={20971520}
-                          onGetUploadParameters={async (file) => {
-                            const res = await fetch("/api/uploads/request-url", {
-                              method: "POST",
-                              headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({
-                                name: file.name,
-                                size: file.size,
-                                contentType: file.type,
-                              }),
+                        <DocumentUploader
+                          onUploadComplete={(result) => {
+                            setDocumentForm(prev => ({
+                              ...prev,
+                              fileName: result.fileName,
+                              fileSize: result.fileSize,
+                              fileType: result.fileType,
+                              filePath: result.objectPath,
+                            }));
+                            let message = `"${result.fileName}" uploaded successfully.`;
+                            if (result.wasCompressed) {
+                              message += ` (compressed ${result.compressionRatio}%)`;
+                            }
+                            if (result.wasEncrypted) {
+                              message += " (encrypted)";
+                            }
+                            toast({
+                              title: "File uploaded",
+                              description: message,
                             });
-                            if (!res.ok) {
-                              throw new Error("Failed to get upload URL");
-                            }
-                            const data = await res.json();
-                            return { method: "PUT" as const, url: data.uploadURL };
                           }}
-                          onComplete={(result) => {
-                            if (result.successful && result.successful.length > 0) {
-                              const uploadedFile = result.successful[0];
-                              const meta = uploadedFile.response?.body as any;
-                              setDocumentForm(prev => ({
-                                ...prev,
-                                fileName: uploadedFile.name || "",
-                                fileSize: uploadedFile.size || 0,
-                                fileType: uploadedFile.type || "application/octet-stream",
-                                filePath: meta?.objectPath || `/documents/${uploadedFile.name}`,
-                              }));
-                              toast({
-                                title: "File uploaded",
-                                description: `"${uploadedFile.name}" uploaded successfully.`,
-                              });
-                            }
+                          onError={(error) => {
+                            toast({
+                              title: "Upload failed",
+                              description: error.message,
+                              variant: "destructive",
+                            });
                           }}
-                          buttonClassName="w-full"
                         >
-                          <Upload className="h-4 w-4 mr-2" />
                           {documentForm.fileName ? documentForm.fileName : "Select File to Upload"}
-                        </ObjectUploader>
+                        </DocumentUploader>
                         {documentForm.fileName && (
                           <p className="text-sm text-muted-foreground">
                             Selected: {documentForm.fileName} ({(documentForm.fileSize / 1024).toFixed(1)} KB)

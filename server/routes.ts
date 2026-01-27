@@ -23,8 +23,8 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // Register object storage routes for file uploads
-  registerObjectStorageRoutes(app);
+  // Register object storage routes for file uploads (pass storage for tenant settings enforcement)
+  registerObjectStorageRoutes(app, storage);
   
   // Helper to get tenant ID from session (for multi-tenancy)
   const getSessionTenantId = (req: Request): string | null => {

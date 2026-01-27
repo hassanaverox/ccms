@@ -13,6 +13,22 @@ interface UploadResponse {
   metadata: UploadMetadata;
 }
 
+interface ProcessUploadResponse {
+  objectPath: string;
+  originalSize: number;
+  processedSize: number;
+  wasCompressed: boolean;
+  wasEncrypted: boolean;
+  compressionRatio: number;
+  metadata: UploadMetadata;
+}
+
+interface ProcessingOptions {
+  enableCompression: boolean;
+  compressionQuality: number;
+  enableEncryption: boolean;
+}
+
 interface UseUploadOptions {
   onSuccess?: (response: UploadResponse) => void;
   onError?: (error: Error) => void;
@@ -188,8 +204,59 @@ export function useUpload(options: UseUploadOptions = {}) {
     []
   );
 
+  /**
+   * Upload a file through the server with compression/encryption processing.
+   *
+   * @param file - The file to upload
+   * @param options - Processing options (compression, encryption)
+   * @returns The upload response containing the object path
+   */
+  const uploadWithProcessing = useCallback(
+    async (
+      file: File,
+      processingOptions: ProcessingOptions
+    ): Promise<ProcessUploadResponse | null> => {
+      setIsUploading(true);
+      setError(null);
+      setProgress(0);
+
+      try {
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("enableCompression", processingOptions.enableCompression.toString());
+        formData.append("compressionQuality", processingOptions.compressionQuality.toString());
+        formData.append("enableEncryption", processingOptions.enableEncryption.toString());
+
+        setProgress(30);
+
+        const response = await fetch("/api/uploads/process", {
+          method: "POST",
+          body: formData,
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({}));
+          throw new Error(errorData.error || "Failed to process and upload file");
+        }
+
+        setProgress(100);
+        const result: ProcessUploadResponse = await response.json();
+        return result;
+      } catch (err) {
+        const error = err instanceof Error ? err : new Error("Upload failed");
+        setError(error);
+        options.onError?.(error);
+        return null;
+      } finally {
+        setIsUploading(false);
+      }
+    },
+    [options]
+  );
+
   return {
     uploadFile,
+    uploadWithProcessing,
     getUploadParameters,
     isUploading,
     error,
