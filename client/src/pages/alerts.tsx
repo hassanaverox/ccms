@@ -348,10 +348,26 @@ export default function AlertsPage() {
                   </div>
 
                   <div className="flex items-center gap-1">
-                    <Button variant="ghost" size="icon" className="h-8 w-8" data-testid={`button-mark-read-${alert.id}`}>
+                    <Button 
+                      variant="ghost" 
+                      size="icon" 
+                      className="h-8 w-8" 
+                      onClick={() => markReadMutation.mutate([alert.id])}
+                      disabled={markReadMutation.isPending || !!alert.isRead}
+                      title={alert.isRead ? "Already marked as read" : "Mark as read"}
+                      data-testid={`button-mark-read-${alert.id}`}
+                    >
                       <Check className="h-4 w-4" />
                     </Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8" data-testid={`button-dismiss-${alert.id}`}>
+                    <Button 
+                      variant="ghost" 
+                      size="icon" 
+                      className="h-8 w-8" 
+                      onClick={() => dismissMutation.mutate([alert.id])}
+                      disabled={dismissMutation.isPending}
+                      title="Dismiss alert"
+                      data-testid={`button-dismiss-${alert.id}`}
+                    >
                       <X className="h-4 w-4" />
                     </Button>
                   </div>
