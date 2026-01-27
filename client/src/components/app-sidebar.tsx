@@ -29,6 +29,7 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/lib/use-permissions";
 
 interface UserInfo {
   id?: string;
@@ -59,6 +60,7 @@ export function AppSidebar({ user }: AppSidebarProps) {
   const [location] = useLocation();
   const { state } = useSidebar();
   const isCollapsed = state === "collapsed";
+  const { hasPermission, permissions } = useAuth();
 
   // Fetch pending approvals count for the current user
   const { data: pendingApprovals = [] } = useQuery<any[]>({
@@ -75,15 +77,23 @@ export function AppSidebar({ user }: AppSidebarProps) {
 
   const pendingApprovalsCount = pendingApprovals.length;
   
-  // Only show Pending Approvals menu item if user has pending approvals assigned to them
-  const managementItems = pendingApprovalsCount > 0
-    ? [
-        { title: "Lawyers", icon: Scale, href: "/lawyers" },
-        { title: "Pending Approvals", icon: ClipboardCheck, href: "/pending-approvals", badge: pendingApprovalsCount },
-        { title: "Settings", icon: Settings, href: "/settings" },
-        { title: "Admin Settings", icon: Shield, href: "/admin-settings" },
-      ]
-    : baseManagementItems;
+  // Check if user has admin permissions - must be able to CREATE/UPDATE users (not just read)
+  // hierarchyLevel >= 80 corresponds to admin/super_admin roles
+  const isSuperAdmin = permissions?.roleName === "super_admin";
+  const isAdmin = isSuperAdmin || (permissions?.hierarchyLevel && permissions.hierarchyLevel >= 80);
+  const canManageLawyers = isSuperAdmin || hasPermission("lawyers", "read");
+  
+  // Build management items based on permissions
+  const managementItems = [
+    // Lawyers - only show if user can read lawyers
+    ...(canManageLawyers ? [{ title: "Lawyers", icon: Scale, href: "/lawyers" }] : []),
+    // Pending Approvals - only show if user has pending approvals
+    ...(pendingApprovalsCount > 0 ? [{ title: "Pending Approvals", icon: ClipboardCheck, href: "/pending-approvals", badge: pendingApprovalsCount }] : []),
+    // Settings - show to all authenticated users (their own settings)
+    { title: "Settings", icon: Settings, href: "/settings" },
+    // Admin Settings - only show to admins (hierarchyLevel >= 80)
+    ...(isAdmin ? [{ title: "Admin Settings", icon: Shield, href: "/admin-settings" }] : []),
+  ];
 
   const userInitials = user?.fullName
     ? user.fullName.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2)
