@@ -1497,6 +1497,7 @@ interface SystemSettings {
   enableDocumentCompression: boolean;
   compressionQuality: number;
   maxUploadSizeMB: number;
+  enableDocumentEncryption: boolean;
 }
 
 function StorageSettingsTab() {
@@ -1505,6 +1506,7 @@ function StorageSettingsTab() {
     enableDocumentCompression: false,
     compressionQuality: 80,
     maxUploadSizeMB: 20,
+    enableDocumentEncryption: false,
   });
   const [isDirty, setIsDirty] = useState(false);
 
@@ -1518,6 +1520,7 @@ function StorageSettingsTab() {
         enableDocumentCompression: currentSettings.enableDocumentCompression ?? false,
         compressionQuality: currentSettings.compressionQuality ?? 80,
         maxUploadSizeMB: currentSettings.maxUploadSizeMB ?? 20,
+        enableDocumentEncryption: currentSettings.enableDocumentEncryption ?? false,
       });
     }
   }, [currentSettings]);
@@ -1639,6 +1642,24 @@ function StorageSettingsTab() {
                 <span className="text-sm text-muted-foreground">MB</span>
               </div>
             </div>
+
+            <div className="flex items-center justify-between p-4 border rounded-lg">
+              <div className="space-y-1">
+                <Label className="text-base font-medium">Enable Document Encryption</Label>
+                <p className="text-sm text-muted-foreground">
+                  Encrypt documents at rest for enhanced security. When enabled, all uploaded documents 
+                  will be encrypted before storage and decrypted when accessed by authorized users.
+                </p>
+              </div>
+              <Switch
+                checked={settings.enableDocumentEncryption}
+                onCheckedChange={(checked) => {
+                  setSettings({ ...settings, enableDocumentEncryption: checked });
+                  setIsDirty(true);
+                }}
+                data-testid="switch-encryption"
+              />
+            </div>
           </div>
 
           <div className="pt-4 border-t">
@@ -1672,6 +1693,12 @@ function StorageSettingsTab() {
               <span className="text-muted-foreground">Compression Status</span>
               <Badge variant={settings.enableDocumentCompression ? "default" : "secondary"}>
                 {settings.enableDocumentCompression ? "Enabled" : "Disabled"}
+              </Badge>
+            </div>
+            <div className="flex items-center justify-between py-2 border-b">
+              <span className="text-muted-foreground">Encryption Status</span>
+              <Badge variant={settings.enableDocumentEncryption ? "default" : "secondary"}>
+                {settings.enableDocumentEncryption ? "Enabled" : "Disabled"}
               </Badge>
             </div>
             <div className="flex items-center justify-between py-2 border-b">

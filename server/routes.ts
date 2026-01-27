@@ -2154,7 +2154,8 @@ export async function registerRoutes(
       res.json(settings || { 
         enableDocumentCompression: false, 
         compressionQuality: 80, 
-        maxUploadSizeMB: 20 
+        maxUploadSizeMB: 20,
+        enableDocumentEncryption: false
       });
     } catch (error) {
       console.error("Error fetching system settings:", error);
@@ -2167,12 +2168,13 @@ export async function registerRoutes(
       const tenantId = requireTenantId(req, res);
       if (!tenantId) return;
       
-      const { enableDocumentCompression, compressionQuality, maxUploadSizeMB } = req.body;
+      const { enableDocumentCompression, compressionQuality, maxUploadSizeMB, enableDocumentEncryption } = req.body;
       
       const settings = await storage.saveSystemSettings(tenantId, {
         enableDocumentCompression,
         compressionQuality,
         maxUploadSizeMB,
+        enableDocumentEncryption,
       });
       
       res.json(settings);

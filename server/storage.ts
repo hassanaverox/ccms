@@ -1083,6 +1083,7 @@ export class MemStorage implements IStorage {
         enableDocumentCompression: settings.enableDocumentCompression ?? existing.enableDocumentCompression,
         compressionQuality: settings.compressionQuality ?? existing.compressionQuality,
         maxUploadSizeMB: settings.maxUploadSizeMB ?? existing.maxUploadSizeMB,
+        enableDocumentEncryption: settings.enableDocumentEncryption ?? existing.enableDocumentEncryption,
         updatedAt: now,
       };
       this.systemSettings.set(existing.id, updated);
@@ -1097,6 +1098,7 @@ export class MemStorage implements IStorage {
       enableDocumentCompression: settings.enableDocumentCompression ?? false,
       compressionQuality: settings.compressionQuality ?? 80,
       maxUploadSizeMB: settings.maxUploadSizeMB ?? 20,
+      enableDocumentEncryption: settings.enableDocumentEncryption ?? false,
       createdAt: now,
       updatedAt: now,
     };

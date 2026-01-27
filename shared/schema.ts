@@ -720,6 +720,8 @@ export interface SystemSettings {
   enableDocumentCompression: boolean;
   compressionQuality: number; // 1-100, lower = more compression
   maxUploadSizeMB: number;
+  // Encryption settings
+  enableDocumentEncryption: boolean;
   // Other settings can be added here
   createdAt: Date;
   updatedAt: Date;
@@ -730,4 +732,5 @@ export interface InsertSystemSettings {
   enableDocumentCompression?: boolean;
   compressionQuality?: number;
   maxUploadSizeMB?: number;
+  enableDocumentEncryption?: boolean;
 }
