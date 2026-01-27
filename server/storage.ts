@@ -40,6 +40,8 @@ import type {
   UserEffectivePermissions,
   ApprovalFlowConfig,
   ApprovalFlowStep,
+  SystemSettings,
+  InsertSystemSettings,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -88,6 +90,10 @@ export interface IStorage {
   // Approval Flow Configuration
   getApprovalFlowConfig(tenantId: string): Promise<ApprovalFlowConfig | undefined>;
   saveApprovalFlowConfig(tenantId: string, steps: Array<{ stepOrder: number; stepLabel: string; approverUserId: string }>): Promise<ApprovalFlowConfig>;
+
+  // System Settings
+  getSystemSettings(tenantId: string): Promise<SystemSettings | undefined>;
+  saveSystemSettings(tenantId: string, settings: Partial<InsertSystemSettings>): Promise<SystemSettings>;
 
   // Cases
   getCases(tenantId: string): Promise<CaseWithDetails[]>;
@@ -247,6 +253,7 @@ export class MemStorage implements IStorage {
   private lawyerDocuments: Map<string, LawyerDocument>;
   private lawyerApprovals: Map<string, LawyerApproval>;
   private approvalFlowConfigs: Map<string, ApprovalFlowConfig>;
+  private systemSettings: Map<string, SystemSettings>;
 
   constructor() {
     this.users = new Map();
@@ -277,6 +284,7 @@ export class MemStorage implements IStorage {
     this.lawyerDocuments = new Map();
     this.lawyerApprovals = new Map();
     this.approvalFlowConfigs = new Map();
+    this.systemSettings = new Map();
 
     this.seedData();
   }
@@ -1058,6 +1066,42 @@ export class MemStorage implements IStorage {
     };
     this.approvalFlowConfigs.set(id, config);
     return config;
+  }
+
+  // System Settings methods
+  async getSystemSettings(tenantId: string): Promise<SystemSettings | undefined> {
+    return Array.from(this.systemSettings.values()).find(s => s.tenantId === tenantId);
+  }
+
+  async saveSystemSettings(tenantId: string, settings: Partial<InsertSystemSettings>): Promise<SystemSettings> {
+    const now = new Date();
+    const existing = await this.getSystemSettings(tenantId);
+    
+    if (existing) {
+      const updated: SystemSettings = {
+        ...existing,
+        enableDocumentCompression: settings.enableDocumentCompression ?? existing.enableDocumentCompression,
+        compressionQuality: settings.compressionQuality ?? existing.compressionQuality,
+        maxUploadSizeMB: settings.maxUploadSizeMB ?? existing.maxUploadSizeMB,
+        updatedAt: now,
+      };
+      this.systemSettings.set(existing.id, updated);
+      return updated;
+    }
+
+    // Create new settings with defaults
+    const id = randomUUID();
+    const newSettings: SystemSettings = {
+      id,
+      tenantId,
+      enableDocumentCompression: settings.enableDocumentCompression ?? false,
+      compressionQuality: settings.compressionQuality ?? 80,
+      maxUploadSizeMB: settings.maxUploadSizeMB ?? 20,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.systemSettings.set(id, newSettings);
+    return newSettings;
   }
 
   // Case methods

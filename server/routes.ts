@@ -2144,6 +2144,44 @@ export async function registerRoutes(
     }
   });
 
+  // System Settings
+  app.get("/api/system-settings", async (req, res) => {
+    try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      const settings = await storage.getSystemSettings(tenantId);
+      // Return defaults if no settings exist
+      res.json(settings || { 
+        enableDocumentCompression: false, 
+        compressionQuality: 80, 
+        maxUploadSizeMB: 20 
+      });
+    } catch (error) {
+      console.error("Error fetching system settings:", error);
+      res.status(500).json({ error: "Failed to fetch system settings" });
+    }
+  });
+
+  app.post("/api/system-settings", async (req, res) => {
+    try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      
+      const { enableDocumentCompression, compressionQuality, maxUploadSizeMB } = req.body;
+      
+      const settings = await storage.saveSystemSettings(tenantId, {
+        enableDocumentCompression,
+        compressionQuality,
+        maxUploadSizeMB,
+      });
+      
+      res.json(settings);
+    } catch (error) {
+      console.error("Error saving system settings:", error);
+      res.status(500).json({ error: "Failed to save system settings" });
+    }
+  });
+
   // Regions
   app.get("/api/regions", async (req, res) => {
     try {

@@ -15,7 +15,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/lib/use-permissions";
-import { Users, Shield, Building2, MapPin, Plus, Edit, Trash2, Eye, EyeOff, Lock, AlertTriangle, GitBranch, GripVertical, ArrowUp, ArrowDown } from "lucide-react";
+import { Users, Shield, Building2, MapPin, Plus, Edit, Trash2, Eye, EyeOff, Lock, AlertTriangle, GitBranch, GripVertical, ArrowUp, ArrowDown, HardDrive } from "lucide-react";
 import type { 
   UserWithDetails, Role, Department, Region, CityWithRegion, Permission, 
   RoleWithPermissions, FieldPermission 
@@ -84,6 +84,10 @@ export default function AdminSettingsPage() {
             <GitBranch className="h-4 w-4 mr-2" />
             Approval Flow
           </TabsTrigger>
+          <TabsTrigger value="storage" data-testid="tab-storage">
+            <HardDrive className="h-4 w-4 mr-2" />
+            Storage
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="users" className="mt-6">
@@ -104,6 +108,10 @@ export default function AdminSettingsPage() {
 
         <TabsContent value="approval-flow" className="mt-6">
           <ApprovalFlowTab />
+        </TabsContent>
+
+        <TabsContent value="storage" className="mt-6">
+          <StorageSettingsTab />
         </TabsContent>
       </Tabs>
     </div>
@@ -1481,6 +1489,214 @@ function ApprovalFlowTab() {
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+interface SystemSettings {
+  enableDocumentCompression: boolean;
+  compressionQuality: number;
+  maxUploadSizeMB: number;
+}
+
+function StorageSettingsTab() {
+  const { toast } = useToast();
+  const [settings, setSettings] = useState<SystemSettings>({
+    enableDocumentCompression: false,
+    compressionQuality: 80,
+    maxUploadSizeMB: 20,
+  });
+  const [isDirty, setIsDirty] = useState(false);
+
+  const { data: currentSettings, isLoading } = useQuery<SystemSettings>({
+    queryKey: ["/api/system-settings"],
+  });
+
+  useEffect(() => {
+    if (currentSettings) {
+      setSettings({
+        enableDocumentCompression: currentSettings.enableDocumentCompression ?? false,
+        compressionQuality: currentSettings.compressionQuality ?? 80,
+        maxUploadSizeMB: currentSettings.maxUploadSizeMB ?? 20,
+      });
+    }
+  }, [currentSettings]);
+
+  const saveMutation = useMutation({
+    mutationFn: async (data: SystemSettings) => {
+      const res = await apiRequest("POST", "/api/system-settings", data);
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Settings Saved",
+        description: "Storage settings have been updated successfully.",
+      });
+      setIsDirty(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/system-settings"] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to save settings",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleSave = () => {
+    saveMutation.mutate(settings);
+  };
+
+  if (isLoading) {
+    return <div className="text-center py-8 text-muted-foreground">Loading settings...</div>;
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <HardDrive className="h-5 w-5" />
+            Storage Settings
+          </CardTitle>
+          <CardDescription>
+            Configure document storage options to optimize bandwidth and disk usage
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between p-4 border rounded-lg">
+              <div className="space-y-1">
+                <Label className="text-base font-medium">Enable Document Compression</Label>
+                <p className="text-sm text-muted-foreground">
+                  Automatically compress uploaded documents to save storage space and bandwidth.
+                  When enabled, images and PDFs will be compressed before storage.
+                </p>
+              </div>
+              <Switch
+                checked={settings.enableDocumentCompression}
+                onCheckedChange={(checked) => {
+                  setSettings({ ...settings, enableDocumentCompression: checked });
+                  setIsDirty(true);
+                }}
+                data-testid="switch-compression"
+              />
+            </div>
+
+            {settings.enableDocumentCompression && (
+              <div className="space-y-4 p-4 border rounded-lg bg-muted/50">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="compression-quality">Compression Quality</Label>
+                    <span className="text-sm font-medium">{settings.compressionQuality}%</span>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    Higher values mean better quality but larger file sizes. Lower values save more space but may reduce quality.
+                  </p>
+                  <input
+                    id="compression-quality"
+                    type="range"
+                    min="20"
+                    max="100"
+                    step="5"
+                    value={settings.compressionQuality}
+                    onChange={(e) => {
+                      setSettings({ ...settings, compressionQuality: parseInt(e.target.value) });
+                      setIsDirty(true);
+                    }}
+                    className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-700"
+                    data-testid="slider-compression-quality"
+                  />
+                  <div className="flex justify-between text-xs text-muted-foreground">
+                    <span>Maximum Compression (20%)</span>
+                    <span>Best Quality (100%)</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-2 p-4 border rounded-lg">
+              <Label htmlFor="max-upload-size">Maximum Upload Size (MB)</Label>
+              <p className="text-sm text-muted-foreground mb-2">
+                Set the maximum file size allowed for document uploads.
+              </p>
+              <div className="flex items-center gap-2">
+                <Input
+                  id="max-upload-size"
+                  type="number"
+                  min="1"
+                  max="100"
+                  value={settings.maxUploadSizeMB}
+                  onChange={(e) => {
+                    const value = parseInt(e.target.value) || 20;
+                    setSettings({ ...settings, maxUploadSizeMB: Math.min(100, Math.max(1, value)) });
+                    setIsDirty(true);
+                  }}
+                  className="w-24"
+                  data-testid="input-max-upload-size"
+                />
+                <span className="text-sm text-muted-foreground">MB</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-4 border-t">
+            <div className="flex items-center justify-between">
+              <p className="text-sm text-muted-foreground">
+                {settings.enableDocumentCompression 
+                  ? `Compression enabled at ${settings.compressionQuality}% quality`
+                  : "Compression is disabled - files will be stored at original size"
+                }
+              </p>
+              <Button
+                onClick={handleSave}
+                disabled={!isDirty || saveMutation.isPending}
+                data-testid="button-save-storage-settings"
+              >
+                {saveMutation.isPending ? "Saving..." : "Save Settings"}
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Storage Information</CardTitle>
+          <CardDescription>Current storage usage and recommendations</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between py-2 border-b">
+              <span className="text-muted-foreground">Compression Status</span>
+              <Badge variant={settings.enableDocumentCompression ? "default" : "secondary"}>
+                {settings.enableDocumentCompression ? "Enabled" : "Disabled"}
+              </Badge>
+            </div>
+            <div className="flex items-center justify-between py-2 border-b">
+              <span className="text-muted-foreground">Max Upload Size</span>
+              <span className="font-medium">{settings.maxUploadSizeMB} MB</span>
+            </div>
+            {settings.enableDocumentCompression && (
+              <div className="flex items-center justify-between py-2 border-b">
+                <span className="text-muted-foreground">Compression Level</span>
+                <span className="font-medium">
+                  {settings.compressionQuality >= 80 ? "Low" : settings.compressionQuality >= 50 ? "Medium" : "High"} 
+                  {" "}({settings.compressionQuality}%)
+                </span>
+              </div>
+            )}
+            <div className="mt-4 p-3 bg-muted rounded-lg">
+              <p className="text-sm">
+                <strong>Tip:</strong> Enable compression when you have many documents to save storage space. 
+                Use higher quality (80-100%) for important legal documents, 
+                and lower quality (50-70%) for general correspondence.
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

@@ -711,3 +711,23 @@ export interface ApprovalFlowConfig {
   createdAt: Date;
   updatedAt: Date;
 }
+
+// System Settings for tenant-level configuration
+export interface SystemSettings {
+  id: string;
+  tenantId: string;
+  // Storage settings
+  enableDocumentCompression: boolean;
+  compressionQuality: number; // 1-100, lower = more compression
+  maxUploadSizeMB: number;
+  // Other settings can be added here
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface InsertSystemSettings {
+  tenantId: string;
+  enableDocumentCompression?: boolean;
+  compressionQuality?: number;
+  maxUploadSizeMB?: number;
+}
