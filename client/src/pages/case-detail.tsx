@@ -792,7 +792,7 @@ export default function CaseDetailPage() {
                           maxNumberOfFiles={1}
                           maxFileSize={20971520}
                           onGetUploadParameters={async (file) => {
-                            const res = await fetch("/api/object-storage/presigned-upload", {
+                            const res = await fetch("/api/uploads/request-url", {
                               method: "POST",
                               headers: { "Content-Type": "application/json" },
                               body: JSON.stringify({
@@ -801,6 +801,9 @@ export default function CaseDetailPage() {
                                 contentType: file.type,
                               }),
                             });
+                            if (!res.ok) {
+                              throw new Error("Failed to get upload URL");
+                            }
                             const data = await res.json();
                             return { method: "PUT" as const, url: data.uploadURL };
                           }}
