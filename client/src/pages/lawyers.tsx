@@ -620,7 +620,7 @@ export default function LawyersPage() {
                           <SelectTrigger className="flex-1" data-testid={`select-approver-${index}`}>
                             <SelectValue placeholder="Select approver" />
                           </SelectTrigger>
-                          <SelectContent>
+                          <SelectContent position="popper" sideOffset={4}>
                             {users.map((user) => (
                               <SelectItem key={user.id} value={user.id}>
                                 {user.fullName}
