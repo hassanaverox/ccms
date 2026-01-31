@@ -253,6 +253,88 @@ async function seed() {
   }
   console.log(`Created ${alertData.length} alerts`);
 
+  // Seed Security Policy
+  const securityPolicyData = {
+    tenantId: primaryTenant.id,
+    minPasswordLength: 12,
+    requireUppercase: true,
+    requireLowercase: true,
+    requireNumbers: true,
+    requireSpecialChars: true,
+    passwordExpiryDays: 90,
+    passwordHistoryCount: 12,
+    maxLoginAttempts: 5,
+    lockoutDurationMinutes: 30,
+    sessionTimeoutMinutes: 30,
+    maxConcurrentSessions: 3,
+    requireMfaForPrivilegedRoles: true,
+    auditLogRetentionDays: 365,
+    securityEventRetentionDays: 730,
+    ipWhitelistEnabled: false,
+  };
+
+  await db.insert(schema.securityPolicies).values(securityPolicyData);
+  console.log("Created security policy");
+
+  // Seed Segregation of Duties (SoD) Rules
+  const sodRulesData = [
+    {
+      tenantId: primaryTenant.id,
+      name: "Case Creation vs Approval",
+      description: "Prevents same user from creating and approving cases",
+      permission1Resource: "cases",
+      permission1Action: "create",
+      permission2Resource: "cases",
+      permission2Action: "approve",
+      isActive: true,
+    },
+    {
+      tenantId: primaryTenant.id,
+      name: "User Creation vs Role Assignment",
+      description: "Prevents same user from creating users and modifying roles",
+      permission1Resource: "users",
+      permission1Action: "create",
+      permission2Resource: "roles",
+      permission2Action: "update",
+      isActive: true,
+    },
+    {
+      tenantId: primaryTenant.id,
+      name: "Expense Creation vs Approval",
+      description: "Prevents same user from creating and approving expenses",
+      permission1Resource: "expenses",
+      permission1Action: "create",
+      permission2Resource: "expenses",
+      permission2Action: "approve",
+      isActive: true,
+    },
+    {
+      tenantId: primaryTenant.id,
+      name: "Recovery Entry vs Approval",
+      description: "Prevents same user from recording and approving recoveries",
+      permission1Resource: "recoveries",
+      permission1Action: "create",
+      permission2Resource: "recoveries",
+      permission2Action: "approve",
+      isActive: true,
+    },
+    {
+      tenantId: primaryTenant.id,
+      name: "Lawyer Onboarding vs Approval",
+      description: "Prevents same user from onboarding and approving lawyers",
+      permission1Resource: "lawyers",
+      permission1Action: "create",
+      permission2Resource: "lawyers",
+      permission2Action: "approve",
+      isActive: true,
+    },
+  ];
+
+  for (const rule of sodRulesData) {
+    await db.insert(schema.sodRules).values(rule);
+  }
+  console.log(`Created ${sodRulesData.length} SoD rules`);
+
   console.log("Database seed completed successfully!");
 }
 

@@ -15,7 +15,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/lib/use-permissions";
-import { Users, Shield, Building2, MapPin, Plus, Edit, Trash2, Eye, EyeOff, Lock, AlertTriangle, GitBranch, GripVertical, ArrowUp, ArrowDown, HardDrive } from "lucide-react";
+import { Users, Shield, Building2, MapPin, Plus, Edit, Trash2, Eye, EyeOff, Lock, AlertTriangle, GitBranch, GripVertical, ArrowUp, ArrowDown, HardDrive, ShieldCheck, Activity, History, Key, Smartphone, Ban, FileCheck } from "lucide-react";
 import type { 
   UserWithDetails, Role, Department, Region, CityWithRegion, Permission, 
   RoleWithPermissions, FieldPermission 
@@ -88,6 +88,10 @@ export default function AdminSettingsPage() {
             <HardDrive className="h-4 w-4 mr-2" />
             Storage
           </TabsTrigger>
+          <TabsTrigger value="security" data-testid="tab-security">
+            <ShieldCheck className="h-4 w-4 mr-2" />
+            Security
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="users" className="mt-6">
@@ -112,6 +116,10 @@ export default function AdminSettingsPage() {
 
         <TabsContent value="storage" className="mt-6">
           <StorageSettingsTab />
+        </TabsContent>
+
+        <TabsContent value="security" className="mt-6">
+          <SecurityTab />
         </TabsContent>
       </Tabs>
     </div>
@@ -1722,6 +1730,502 @@ function StorageSettingsTab() {
               </p>
             </div>
           </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function SecurityTab() {
+  const { toast } = useToast();
+  const [activeSubTab, setActiveSubTab] = useState("dashboard");
+
+  const { data: auditLogs = [], isLoading: logsLoading } = useQuery<any[]>({
+    queryKey: ["/api/security/audit-logs"],
+    enabled: activeSubTab === "audit-logs",
+  });
+
+  const { data: securityEvents = [], isLoading: eventsLoading } = useQuery<any[]>({
+    queryKey: ["/api/security/events"],
+    enabled: activeSubTab === "events",
+  });
+
+  const { data: securityPolicy } = useQuery<any>({
+    queryKey: ["/api/security/policy"],
+    enabled: activeSubTab === "policy",
+  });
+
+  const { data: sodRules = [] } = useQuery<any[]>({
+    queryKey: ["/api/security/sod/rules"],
+    enabled: activeSubTab === "sod",
+  });
+
+  const { data: lockouts = [] } = useQuery<any[]>({
+    queryKey: ["/api/security/lockouts"],
+    enabled: activeSubTab === "lockouts",
+  });
+
+  const { data: dashboard } = useQuery<any>({
+    queryKey: ["/api/security/dashboard"],
+    enabled: activeSubTab === "dashboard",
+  });
+
+  const unlockMutation = useMutation({
+    mutationFn: async (userId: string) => apiRequest("DELETE", `/api/security/lockouts/${userId}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/security/lockouts"] });
+      toast({ title: "Account unlocked successfully" });
+    },
+  });
+
+  const formatDate = (dateStr: string) => {
+    if (!dateStr) return "-";
+    const date = new Date(dateStr);
+    return date.toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
+
+  const getSeverityBadgeVariant = (severity: string) => {
+    switch (severity) {
+      case "critical": return "destructive";
+      case "warning": return "outline";
+      default: return "secondary";
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <ShieldCheck className="h-5 w-5" />
+            Security Management
+          </CardTitle>
+          <CardDescription>
+            Manage security policies, audit logs, MFA, and compliance settings
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Tabs value={activeSubTab} onValueChange={setActiveSubTab}>
+            <TabsList className="w-full justify-start flex-wrap mb-4 gap-1">
+              <TabsTrigger value="dashboard" data-testid="tab-security-dashboard">
+                <Activity className="h-4 w-4 mr-1" />
+                Dashboard
+              </TabsTrigger>
+              <TabsTrigger value="audit-logs" data-testid="tab-audit-logs">
+                <History className="h-4 w-4 mr-1" />
+                Audit Logs
+              </TabsTrigger>
+              <TabsTrigger value="events" data-testid="tab-security-events">
+                <AlertTriangle className="h-4 w-4 mr-1" />
+                Security Events
+              </TabsTrigger>
+              <TabsTrigger value="policy" data-testid="tab-security-policy">
+                <Key className="h-4 w-4 mr-1" />
+                Policies
+              </TabsTrigger>
+              <TabsTrigger value="sod" data-testid="tab-sod">
+                <FileCheck className="h-4 w-4 mr-1" />
+                SoD Rules
+              </TabsTrigger>
+              <TabsTrigger value="lockouts" data-testid="tab-lockouts">
+                <Ban className="h-4 w-4 mr-1" />
+                Lockouts
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="dashboard">
+              {dashboard ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                  <Card>
+                    <CardContent className="pt-4">
+                      <div className="text-2xl font-bold">{dashboard.totalEvents || 0}</div>
+                      <p className="text-sm text-muted-foreground">Total Security Events (24h)</p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="pt-4">
+                      <div className="text-2xl font-bold text-destructive">{dashboard.criticalEvents || 0}</div>
+                      <p className="text-sm text-muted-foreground">Critical Events</p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="pt-4">
+                      <div className="text-2xl font-bold">{dashboard.failedLogins || 0}</div>
+                      <p className="text-sm text-muted-foreground">Failed Logins (24h)</p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="pt-4">
+                      <div className="text-2xl font-bold">{dashboard.activeLockouts || 0}</div>
+                      <p className="text-sm text-muted-foreground">Active Lockouts</p>
+                    </CardContent>
+                  </Card>
+                </div>
+              ) : (
+                <div className="text-center py-8 text-muted-foreground">Loading security dashboard...</div>
+              )}
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">Security Overview</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
+                      <div className="flex items-center gap-2">
+                        <Lock className="h-4 w-4" />
+                        <span>Password Policy</span>
+                      </div>
+                      <Badge variant="default">Active</Badge>
+                    </div>
+                    <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
+                      <div className="flex items-center gap-2">
+                        <Smartphone className="h-4 w-4" />
+                        <span>MFA for Privileged Roles</span>
+                      </div>
+                      <Badge variant="default">Enabled</Badge>
+                    </div>
+                    <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
+                      <div className="flex items-center gap-2">
+                        <Activity className="h-4 w-4" />
+                        <span>Session Management</span>
+                      </div>
+                      <Badge variant="default">Active</Badge>
+                    </div>
+                    <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
+                      <div className="flex items-center gap-2">
+                        <FileCheck className="h-4 w-4" />
+                        <span>Segregation of Duties</span>
+                      </div>
+                      <Badge variant="default">5 Rules Active</Badge>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="audit-logs">
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between gap-2">
+                  <CardTitle className="text-lg">Audit Logs</CardTitle>
+                  <Button variant="outline" size="sm" asChild>
+                    <a href="/api/security/siem-export?format=json" download>
+                      Export for SIEM
+                    </a>
+                  </Button>
+                </CardHeader>
+                <CardContent>
+                  {logsLoading ? (
+                    <div className="text-center py-8 text-muted-foreground">Loading audit logs...</div>
+                  ) : auditLogs.length === 0 ? (
+                    <div className="text-center py-8 text-muted-foreground">No audit logs found</div>
+                  ) : (
+                    <ScrollArea className="h-[400px]">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Timestamp</TableHead>
+                            <TableHead>Event Type</TableHead>
+                            <TableHead>User</TableHead>
+                            <TableHead>Action</TableHead>
+                            <TableHead>Resource</TableHead>
+                            <TableHead>Severity</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {auditLogs.map((log: any) => (
+                            <TableRow key={log.id}>
+                              <TableCell className="text-sm">{formatDate(log.createdAt)}</TableCell>
+                              <TableCell>
+                                <Badge variant="outline">{log.eventType}</Badge>
+                              </TableCell>
+                              <TableCell>{log.username || "-"}</TableCell>
+                              <TableCell>{log.action}</TableCell>
+                              <TableCell>{log.resource || "-"}</TableCell>
+                              <TableCell>
+                                <Badge variant={getSeverityBadgeVariant(log.severity)}>
+                                  {log.severity}
+                                </Badge>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </ScrollArea>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="events">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">Security Events</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {eventsLoading ? (
+                    <div className="text-center py-8 text-muted-foreground">Loading security events...</div>
+                  ) : securityEvents.length === 0 ? (
+                    <div className="text-center py-8 text-muted-foreground">No security events found</div>
+                  ) : (
+                    <ScrollArea className="h-[400px]">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Timestamp</TableHead>
+                            <TableHead>Event Type</TableHead>
+                            <TableHead>User</TableHead>
+                            <TableHead>IP Address</TableHead>
+                            <TableHead>Severity</TableHead>
+                            <TableHead>Resolved</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {securityEvents.map((event: any) => (
+                            <TableRow key={event.id}>
+                              <TableCell className="text-sm">{formatDate(event.createdAt)}</TableCell>
+                              <TableCell>
+                                <Badge variant="outline">{event.eventType}</Badge>
+                              </TableCell>
+                              <TableCell>{event.username || "-"}</TableCell>
+                              <TableCell>{event.ipAddress || "-"}</TableCell>
+                              <TableCell>
+                                <Badge variant={getSeverityBadgeVariant(event.severity)}>
+                                  {event.severity}
+                                </Badge>
+                              </TableCell>
+                              <TableCell>
+                                {event.resolved ? (
+                                  <Badge variant="default">Resolved</Badge>
+                                ) : (
+                                  <Badge variant="secondary">Pending</Badge>
+                                )}
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </ScrollArea>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="policy">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">Security Policies</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {securityPolicy ? (
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="p-4 border rounded-lg space-y-3">
+                          <h4 className="font-medium flex items-center gap-2">
+                            <Key className="h-4 w-4" />
+                            Password Policy
+                          </h4>
+                          <div className="space-y-2 text-sm">
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground">Minimum Length</span>
+                              <span>{securityPolicy.passwordMinLength} characters</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground">Require Uppercase</span>
+                              <span>{securityPolicy.passwordRequireUppercase ? "Yes" : "No"}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground">Require Lowercase</span>
+                              <span>{securityPolicy.passwordRequireLowercase ? "Yes" : "No"}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground">Require Numbers</span>
+                              <span>{securityPolicy.passwordRequireNumbers ? "Yes" : "No"}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground">Require Special Chars</span>
+                              <span>{securityPolicy.passwordRequireSpecial ? "Yes" : "No"}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground">Password History</span>
+                              <span>{securityPolicy.passwordHistoryCount} passwords</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground">Expiry Days</span>
+                              <span>{securityPolicy.passwordExpiryDays} days</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="p-4 border rounded-lg space-y-3">
+                          <h4 className="font-medium flex items-center gap-2">
+                            <Ban className="h-4 w-4" />
+                            Lockout Policy
+                          </h4>
+                          <div className="space-y-2 text-sm">
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground">Max Failed Attempts</span>
+                              <span>{securityPolicy.maxFailedLoginAttempts} attempts</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground">Lockout Duration</span>
+                              <span>{securityPolicy.lockoutDurationMinutes} minutes</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="p-4 border rounded-lg space-y-3">
+                          <h4 className="font-medium flex items-center gap-2">
+                            <Activity className="h-4 w-4" />
+                            Session Policy
+                          </h4>
+                          <div className="space-y-2 text-sm">
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground">Session Timeout</span>
+                              <span>{securityPolicy.sessionTimeoutMinutes} minutes</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground">Max Concurrent Sessions</span>
+                              <span>{securityPolicy.maxConcurrentSessions} sessions</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground">Require Re-auth for Sensitive</span>
+                              <span>{securityPolicy.requireReauthForSensitive ? "Yes" : "No"}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="p-4 border rounded-lg space-y-3">
+                          <h4 className="font-medium flex items-center gap-2">
+                            <Smartphone className="h-4 w-4" />
+                            MFA Policy
+                          </h4>
+                          <div className="space-y-2 text-sm">
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground">MFA Required Hierarchy</span>
+                              <span>Level {securityPolicy.mfaRequiredForHierarchy}+</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-center py-8 text-muted-foreground">Loading security policies...</div>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="sod">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">Segregation of Duties Rules</CardTitle>
+                  <CardDescription>
+                    Rules to prevent conflicting permissions being assigned to the same user
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {sodRules.length === 0 ? (
+                    <div className="text-center py-8 text-muted-foreground">No SoD rules defined</div>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Name</TableHead>
+                          <TableHead>Description</TableHead>
+                          <TableHead>Conflicting Permissions</TableHead>
+                          <TableHead>Status</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {sodRules.map((rule: any) => (
+                          <TableRow key={rule.id}>
+                            <TableCell className="font-medium">{rule.name}</TableCell>
+                            <TableCell className="text-sm text-muted-foreground">
+                              {rule.description || "-"}
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex flex-wrap gap-1">
+                                <Badge variant="outline" className="text-xs">
+                                  {rule.permission1Resource}:{rule.permission1Action}
+                                </Badge>
+                                <span className="text-muted-foreground">vs</span>
+                                <Badge variant="outline" className="text-xs">
+                                  {rule.permission2Resource}:{rule.permission2Action}
+                                </Badge>
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant={rule.isActive ? "default" : "secondary"}>
+                                {rule.isActive ? "Active" : "Inactive"}
+                              </Badge>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="lockouts">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">Active Account Lockouts</CardTitle>
+                  <CardDescription>
+                    Accounts currently locked due to failed login attempts
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {lockouts.length === 0 ? (
+                    <div className="text-center py-8 text-muted-foreground">
+                      No active lockouts
+                    </div>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>User</TableHead>
+                          <TableHead>Locked At</TableHead>
+                          <TableHead>Expires At</TableHead>
+                          <TableHead>Failed Attempts</TableHead>
+                          <TableHead>Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {lockouts.map((lockout: any) => (
+                          <TableRow key={lockout.id}>
+                            <TableCell className="font-medium">{lockout.username || lockout.userId}</TableCell>
+                            <TableCell>{formatDate(lockout.lockedAt)}</TableCell>
+                            <TableCell>{formatDate(lockout.expiresAt)}</TableCell>
+                            <TableCell>{lockout.failedAttempts}</TableCell>
+                            <TableCell>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => unlockMutation.mutate(lockout.userId)}
+                                disabled={unlockMutation.isPending}
+                                data-testid={`button-unlock-${lockout.userId}`}
+                              >
+                                Unlock
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+          </Tabs>
         </CardContent>
       </Card>
     </div>
