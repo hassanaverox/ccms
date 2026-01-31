@@ -91,8 +91,12 @@ export function registerAuthRoutes(app: Express): void {
         });
       }
 
-      // Lookup user by username
-      const user = await storage.getUserByUsername(username);
+      // Lookup user by username or email
+      let user = await storage.getUserByUsername(username);
+      if (!user) {
+        // Try email lookup if username not found
+        user = await storage.getUserByEmail(username);
+      }
       if (!user) {
         await securityPolicyService.recordLoginAttempt({
           username,
