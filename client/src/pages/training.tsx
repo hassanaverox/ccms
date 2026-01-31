@@ -18,8 +18,16 @@ import { useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
+import { useToast } from "@/hooks/use-toast";
+import { 
+  generateUserGuidePDF, 
+  generateAdminGuidePDF, 
+  generateTechnicalDocsPDF,
+  generateAllDocsPDF 
+} from "@/lib/pdf-export";
 import { 
   BookOpen, 
   Users, 
@@ -95,11 +103,76 @@ import {
 
 export default function TrainingPage() {
   const [activeTab, setActiveTab] = useState("user");
+  const { toast } = useToast();
+
+  const handleDownloadAll = () => {
+    try {
+      generateAllDocsPDF();
+      toast({
+        title: "PDFs Downloaded",
+        description: "All training guides have been downloaded successfully.",
+      });
+    } catch (error) {
+      toast({
+        title: "Download Failed",
+        description: "Failed to generate PDFs. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleDownloadUserGuide = () => {
+    try {
+      generateUserGuidePDF();
+      toast({
+        title: "User Guide Downloaded",
+        description: "End User Training Guide PDF has been downloaded.",
+      });
+    } catch (error) {
+      toast({
+        title: "Download Failed",
+        description: "Failed to generate PDF. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleDownloadAdminGuide = () => {
+    try {
+      generateAdminGuidePDF();
+      toast({
+        title: "Admin Guide Downloaded",
+        description: "Administrator Guide PDF has been downloaded.",
+      });
+    } catch (error) {
+      toast({
+        title: "Download Failed",
+        description: "Failed to generate PDF. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleDownloadTechnicalDocs = () => {
+    try {
+      generateTechnicalDocsPDF();
+      toast({
+        title: "Technical Docs Downloaded",
+        description: "Technical Documentation PDF has been downloaded.",
+      });
+    } catch (error) {
+      toast({
+        title: "Download Failed",
+        description: "Failed to generate PDF. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
 
   return (
     <div className="flex flex-col h-full">
       <div className="border-b px-6 py-4 bg-gradient-to-r from-primary/5 to-primary/10">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
           <div className="p-2 rounded-lg bg-primary/10">
             <GraduationCap className="h-8 w-8" />
           </div>
@@ -111,9 +184,20 @@ export default function TrainingPage() {
               Enterprise Documentation for Court Case Management System
             </p>
           </div>
-          <Badge variant="outline" className="ml-auto">
-            Version 2.0
-          </Badge>
+          <div className="ml-auto flex items-center gap-2">
+            <Badge variant="outline">
+              Version 2.0
+            </Badge>
+            <Button 
+              variant="default" 
+              size="sm" 
+              onClick={handleDownloadAll}
+              data-testid="button-download-all-pdfs"
+            >
+              <Download className="h-4 w-4 mr-2" />
+              Download All PDFs
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -136,15 +220,15 @@ export default function TrainingPage() {
 
           <ScrollArea className="h-[calc(100vh-220px)]">
             <TabsContent value="user" className="mt-0">
-              <UserTrainingGuide />
+              <UserTrainingGuide onDownload={handleDownloadUserGuide} />
             </TabsContent>
 
             <TabsContent value="admin" className="mt-0">
-              <AdminTrainingGuide />
+              <AdminTrainingGuide onDownload={handleDownloadAdminGuide} />
             </TabsContent>
 
             <TabsContent value="technical" className="mt-0">
-              <TechnicalDocumentation />
+              <TechnicalDocumentation onDownload={handleDownloadTechnicalDocs} />
             </TabsContent>
           </ScrollArea>
         </Tabs>
@@ -176,18 +260,31 @@ function QuickReferenceCard({ icon: Icon, title, items }: { icon: any; title: st
   );
 }
 
-function UserTrainingGuide() {
+function UserTrainingGuide({ onDownload }: { onDownload: () => void }) {
   return (
     <div className="space-y-6 pr-4">
       <Card className="bg-gradient-to-r from-primary/5 to-transparent border-primary/20">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Users className="h-5 w-5" />
-            End User Training Guide
-          </CardTitle>
-          <CardDescription>
-            Complete step-by-step guide for legal officers to manage court cases, hearings, documents, and daily operations
-          </CardDescription>
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <Users className="h-5 w-5" />
+                End User Training Guide
+              </CardTitle>
+              <CardDescription>
+                Complete step-by-step guide for legal officers to manage court cases, hearings, documents, and daily operations
+              </CardDescription>
+            </div>
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={onDownload}
+              data-testid="button-download-user-guide"
+            >
+              <Download className="h-4 w-4 mr-2" />
+              Download PDF
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -879,18 +976,31 @@ function UserTrainingGuide() {
   );
 }
 
-function AdminTrainingGuide() {
+function AdminTrainingGuide({ onDownload }: { onDownload: () => void }) {
   return (
     <div className="space-y-6 pr-4">
       <Card className="bg-gradient-to-r from-primary/5 to-transparent border-primary/20">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Shield className="h-5 w-5" />
-            System Administrator Guide
-          </CardTitle>
-          <CardDescription>
-            Complete guide for system administrators to configure users, roles, permissions, and organizational settings
-          </CardDescription>
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <Shield className="h-5 w-5" />
+                System Administrator Guide
+              </CardTitle>
+              <CardDescription>
+                Complete guide for system administrators to configure users, roles, permissions, and organizational settings
+              </CardDescription>
+            </div>
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={onDownload}
+              data-testid="button-download-admin-guide"
+            >
+              <Download className="h-4 w-4 mr-2" />
+              Download PDF
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -1424,18 +1534,31 @@ function AdminTrainingGuide() {
   );
 }
 
-function TechnicalDocumentation() {
+function TechnicalDocumentation({ onDownload }: { onDownload: () => void }) {
   return (
     <div className="space-y-6 pr-4">
       <Card className="bg-gradient-to-r from-primary/5 to-transparent border-primary/20">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Server className="h-5 w-5" />
-            Technical Documentation
-          </CardTitle>
-          <CardDescription>
-            Comprehensive technical reference for system architects, DevOps engineers, and IT administrators
-          </CardDescription>
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <Server className="h-5 w-5" />
+                Technical Documentation
+              </CardTitle>
+              <CardDescription>
+                Comprehensive technical reference for system architects, DevOps engineers, and IT administrators
+              </CardDescription>
+            </div>
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={onDownload}
+              data-testid="button-download-technical-docs"
+            >
+              <Download className="h-4 w-4 mr-2" />
+              Download PDF
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
