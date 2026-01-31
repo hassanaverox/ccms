@@ -18,6 +18,9 @@ import {
   getPasswordResetEmail, getRegistrationPendingEmail, getRegistrationApprovedEmail,
   getRegistrationRejectedEmail, getNewUserNotificationEmail, getUserCreatedEmail
 } from "./email";
+import { registerSecurityRoutes } from "./routes/securityRoutes";
+import * as auditService from "./services/auditService";
+import * as securityPolicyService from "./services/securityPolicyService";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -25,6 +28,9 @@ export async function registerRoutes(
 ): Promise<Server> {
   // Register object storage routes for file uploads (pass storage for tenant settings enforcement)
   registerObjectStorageRoutes(app, storage);
+  
+  // Register security routes for audit logs, MFA, SoD, etc.
+  registerSecurityRoutes(app);
   
   // Helper to get tenant ID from session (for multi-tenancy)
   const getSessionTenantId = (req: Request): string | null => {
@@ -2576,13 +2582,46 @@ export async function registerRoutes(
   // Auth: Login
   app.post("/api/auth/login", async (req, res) => {
     try {
-      const { username, password } = req.body;
+      const { username, password, mfaToken } = req.body;
+      const ctx = auditService.extractAuditContext(req);
+
       if (!username || !password) {
         return res.status(400).json({ error: "Username and password are required" });
       }
 
+      // Check for active lockout
+      const lockout = await securityPolicyService.getActiveLockout(username);
+      if (lockout) {
+        await auditService.logSecurityEvent({
+          ctx,
+          eventType: "login_failure",
+          severity: "medium",
+          source: "auth",
+          message: `Login attempt on locked account: ${username}`,
+          details: { lockoutId: lockout.id, lockedUntil: lockout.lockedUntil },
+        });
+        return res.status(423).json({ 
+          error: "Account is locked due to multiple failed login attempts",
+          lockedUntil: lockout.lockedUntil,
+        });
+      }
+
       const user = await storage.getUserByUsername(username);
       if (!user) {
+        await securityPolicyService.recordLoginAttempt({
+          username,
+          ipAddress: ctx.ipAddress,
+          userAgent: ctx.userAgent,
+          success: false,
+          failureReason: "User not found",
+        });
+        await auditService.logSecurityEvent({
+          ctx,
+          eventType: "login_failure",
+          severity: "low",
+          source: "auth",
+          message: `Failed login attempt for unknown user: ${username}`,
+        });
         return res.status(401).json({ error: "Invalid username or password" });
       }
 
@@ -2590,8 +2629,47 @@ export async function registerRoutes(
       const bcrypt = await import("bcrypt");
       const passwordMatch = await bcrypt.compare(password, user.password);
       if (!passwordMatch) {
+        await securityPolicyService.recordLoginAttempt({
+          username,
+          ipAddress: ctx.ipAddress,
+          userAgent: ctx.userAgent,
+          success: false,
+          failureReason: "Invalid password",
+        });
+
+        // Check if account should be locked
+        if (user.tenantId) {
+          const lockCheck = await securityPolicyService.shouldLockAccount(username, user.tenantId);
+          if (lockCheck.shouldLock) {
+            await securityPolicyService.lockAccount(user.id, username, "Multiple failed login attempts", user.tenantId);
+            await auditService.logSecurityEvent({
+              ctx: { ...ctx, userId: user.id },
+              eventType: "user_locked",
+              severity: "high",
+              source: "auth",
+              message: `Account locked after ${lockCheck.maxAttempts} failed attempts`,
+              details: { userId: user.id, attempts: lockCheck.attempts },
+            });
+          }
+        }
+
+        await auditService.logSecurityEvent({
+          ctx: { ...ctx, userId: user.id },
+          eventType: "login_failure",
+          severity: "low",
+          source: "auth",
+          message: `Failed login attempt: invalid password`,
+        });
         return res.status(401).json({ error: "Invalid username or password" });
       }
+
+      // Record successful login attempt
+      await securityPolicyService.recordLoginAttempt({
+        username,
+        ipAddress: ctx.ipAddress,
+        userAgent: ctx.userAgent,
+        success: true,
+      });
 
       // Set session
       req.session.userId = user.id;
@@ -2600,6 +2678,23 @@ export async function registerRoutes(
       const userWithDetails = await storage.getUserWithDetails(user.id);
       const permissions = await storage.getUserEffectivePermissions(user.id);
       
+      // Log successful login
+      await auditService.logAuditEvent({
+        ctx: { 
+          ...ctx, 
+          userId: user.id, 
+          username: user.username,
+          tenantId: user.tenantId,
+        },
+        eventType: "login_success",
+        severity: "info",
+        resource: "user",
+        resourceId: user.id,
+        action: "login",
+        description: `User ${user.username} logged in successfully`,
+        metadata: { ipAddress: ctx.ipAddress, userAgent: ctx.userAgent },
+      });
+
       res.json({ 
         success: true, 
         user: sanitizeUser(userWithDetails), 
@@ -2612,7 +2707,23 @@ export async function registerRoutes(
   });
 
   // Auth: Logout
-  app.post("/api/auth/logout", (req, res) => {
+  app.post("/api/auth/logout", async (req, res) => {
+    const ctx = auditService.extractAuditContext(req);
+    const userId = req.session?.userId;
+    const username = req.session?.username;
+
+    if (userId) {
+      await auditService.logAuditEvent({
+        ctx: { ...ctx, userId },
+        eventType: "logout",
+        severity: "info",
+        resource: "user",
+        resourceId: userId,
+        action: "logout",
+        description: `User logged out`,
+      });
+    }
+
     req.session.destroy((err) => {
       if (err) {
         console.error("Logout error:", err);

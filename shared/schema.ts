@@ -756,3 +756,297 @@ export interface InsertSystemSettings {
   maxUploadSizeMB?: number;
   enableDocumentEncryption?: boolean;
 }
+
+// ============================================================================
+// ENTERPRISE SECURITY TABLES
+// ============================================================================
+
+// Security Event Types for SIEM/SOC Integration
+export const securityEventTypes = [
+  "login_success", "login_failure", "logout", "session_expired", "session_timeout",
+  "mfa_enabled", "mfa_disabled", "mfa_challenge_success", "mfa_challenge_failure",
+  "password_change", "password_reset_request", "password_reset_complete",
+  "user_created", "user_updated", "user_deleted", "user_locked", "user_unlocked",
+  "role_assigned", "role_removed", "permission_granted", "permission_revoked",
+  "data_access", "data_export", "data_modification", "data_deletion",
+  "document_upload", "document_download", "document_delete",
+  "case_created", "case_updated", "case_deleted", "case_reassigned",
+  "suspicious_activity", "access_denied", "privilege_escalation_attempt",
+  "api_rate_limit", "invalid_token", "concurrent_session_blocked"
+] as const;
+export type SecurityEventType = typeof securityEventTypes[number];
+
+export const auditSeverities = ["info", "low", "medium", "high", "critical"] as const;
+export type AuditSeverity = typeof auditSeverities[number];
+
+// Comprehensive Audit Log Table
+export const auditLogs = pgTable("audit_logs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").references(() => tenants.id),
+  userId: varchar("user_id").references(() => users.id),
+  username: text("username"),
+  userRole: text("user_role"),
+  eventType: text("event_type").notNull(), // SecurityEventType
+  severity: text("severity").notNull().default("info"), // AuditSeverity
+  resource: text("resource"), // Entity type (case, user, document, etc.)
+  resourceId: varchar("resource_id"), // ID of affected entity
+  action: text("action").notNull(), // Action performed
+  description: text("description"), // Human-readable description
+  previousValue: text("previous_value"), // JSON of previous state
+  newValue: text("new_value"), // JSON of new state
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+  sessionId: varchar("session_id"),
+  requestId: varchar("request_id"), // For traceability
+  success: boolean("success").default(true),
+  errorMessage: text("error_message"),
+  metadata: text("metadata"), // Additional JSON metadata
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type AuditLog = typeof auditLogs.$inferSelect;
+export type InsertAuditLog = typeof auditLogs.$inferInsert;
+
+// Security Events for SIEM/SOC Integration
+export const securityEvents = pgTable("security_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").references(() => tenants.id),
+  eventType: text("event_type").notNull(),
+  severity: text("severity").notNull().default("info"),
+  source: text("source").notNull(), // System component that generated the event
+  userId: varchar("user_id"),
+  username: text("username"),
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+  message: text("message").notNull(),
+  details: text("details"), // JSON with additional details
+  correlationId: varchar("correlation_id"), // For linking related events
+  acknowledged: boolean("acknowledged").default(false),
+  acknowledgedBy: varchar("acknowledged_by").references(() => users.id),
+  acknowledgedAt: timestamp("acknowledged_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type SecurityEvent = typeof securityEvents.$inferSelect;
+export type InsertSecurityEvent = typeof securityEvents.$inferInsert;
+
+// Multi-Factor Authentication
+export const mfaSettings = pgTable("mfa_settings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  mfaType: text("mfa_type").notNull().default("totp"), // totp, sms, email
+  secret: text("secret"), // Encrypted TOTP secret
+  isEnabled: boolean("is_enabled").default(false),
+  backupCodes: text("backup_codes"), // Encrypted JSON array
+  backupCodesUsed: integer("backup_codes_used").default(0),
+  lastUsedAt: timestamp("last_used_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export type MfaSetting = typeof mfaSettings.$inferSelect;
+export type InsertMfaSetting = typeof mfaSettings.$inferInsert;
+
+// MFA Challenges for pending verifications
+export const mfaChallenges = pgTable("mfa_challenges", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  sessionId: varchar("session_id").notNull(),
+  challengeType: text("challenge_type").notNull(), // totp, backup_code
+  attempts: integer("attempts").default(0),
+  maxAttempts: integer("max_attempts").default(3),
+  isVerified: boolean("is_verified").default(false),
+  expiresAt: timestamp("expires_at").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type MfaChallenge = typeof mfaChallenges.$inferSelect;
+export type InsertMfaChallenge = typeof mfaChallenges.$inferInsert;
+
+// Active Sessions Management
+export const userSessions = pgTable("user_sessions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  tenantId: varchar("tenant_id").references(() => tenants.id),
+  sessionToken: text("session_token").notNull(),
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+  deviceType: text("device_type"),
+  location: text("location"),
+  isActive: boolean("is_active").default(true),
+  lastActivityAt: timestamp("last_activity_at").defaultNow(),
+  expiresAt: timestamp("expires_at").notNull(),
+  mfaVerified: boolean("mfa_verified").default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type UserSession = typeof userSessions.$inferSelect;
+export type InsertUserSession = typeof userSessions.$inferInsert;
+
+// Login Attempts for Account Lockout
+export const loginAttempts = pgTable("login_attempts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  username: text("username").notNull(),
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+  success: boolean("success").default(false),
+  failureReason: text("failure_reason"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type LoginAttempt = typeof loginAttempts.$inferSelect;
+export type InsertLoginAttempt = typeof loginAttempts.$inferInsert;
+
+// Account Lockouts
+export const accountLockouts = pgTable("account_lockouts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id),
+  username: text("username").notNull(),
+  reason: text("reason").notNull(),
+  lockedAt: timestamp("locked_at").defaultNow().notNull(),
+  lockedUntil: timestamp("locked_until"),
+  unlockToken: text("unlock_token"),
+  unlockedBy: varchar("unlocked_by").references(() => users.id),
+  unlockedAt: timestamp("unlocked_at"),
+  isActive: boolean("is_active").default(true),
+});
+
+export type AccountLockout = typeof accountLockouts.$inferSelect;
+export type InsertAccountLockout = typeof accountLockouts.$inferInsert;
+
+// Password History for Password Reuse Prevention
+export const passwordHistory = pgTable("password_history", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  passwordHash: text("password_hash").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type PasswordHistoryEntry = typeof passwordHistory.$inferSelect;
+export type InsertPasswordHistoryEntry = typeof passwordHistory.$inferInsert;
+
+// Security Policies Configuration
+export const securityPolicies = pgTable("security_policies", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id),
+  // Password Policy
+  minPasswordLength: integer("min_password_length").default(12),
+  requireUppercase: boolean("require_uppercase").default(true),
+  requireLowercase: boolean("require_lowercase").default(true),
+  requireNumbers: boolean("require_numbers").default(true),
+  requireSpecialChars: boolean("require_special_chars").default(true),
+  passwordExpiryDays: integer("password_expiry_days").default(90),
+  passwordHistoryCount: integer("password_history_count").default(12),
+  // Account Lockout Policy
+  maxLoginAttempts: integer("max_login_attempts").default(5),
+  lockoutDurationMinutes: integer("lockout_duration_minutes").default(30),
+  // Session Policy
+  sessionTimeoutMinutes: integer("session_timeout_minutes").default(30),
+  maxConcurrentSessions: integer("max_concurrent_sessions").default(3),
+  requireMfaForPrivilegedRoles: boolean("require_mfa_for_privileged_roles").default(true),
+  // Data Retention
+  auditLogRetentionDays: integer("audit_log_retention_days").default(365),
+  securityEventRetentionDays: integer("security_event_retention_days").default(730),
+  // Other Settings
+  ipWhitelistEnabled: boolean("ip_whitelist_enabled").default(false),
+  ipWhitelist: text("ip_whitelist"), // JSON array of allowed IPs/ranges
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export type SecurityPolicy = typeof securityPolicies.$inferSelect;
+export type InsertSecurityPolicy = typeof securityPolicies.$inferInsert;
+
+// Segregation of Duties (SoD) Rules
+export const sodRules = pgTable("sod_rules", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id),
+  name: text("name").notNull(),
+  description: text("description"),
+  // Conflicting permissions - user cannot have both
+  permission1Resource: text("permission1_resource").notNull(),
+  permission1Action: text("permission1_action").notNull(),
+  permission2Resource: text("permission2_resource").notNull(),
+  permission2Action: text("permission2_action").notNull(),
+  // Enforcement
+  isActive: boolean("is_active").default(true),
+  severity: text("severity").default("high"), // high, critical
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export type SodRule = typeof sodRules.$inferSelect;
+export type InsertSodRule = typeof sodRules.$inferInsert;
+
+// SoD Violations Log
+export const sodViolations = pgTable("sod_violations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id),
+  ruleId: varchar("rule_id").notNull().references(() => sodRules.id),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  roleId: varchar("role_id").references(() => roles.id),
+  detectedAt: timestamp("detected_at").defaultNow().notNull(),
+  status: text("status").default("open"), // open, acknowledged, exempted, resolved
+  acknowledgedBy: varchar("acknowledged_by").references(() => users.id),
+  acknowledgedAt: timestamp("acknowledged_at"),
+  exemptionReason: text("exemption_reason"),
+  exemptionApprovedBy: varchar("exemption_approved_by").references(() => users.id),
+  exemptionExpiresAt: timestamp("exemption_expires_at"),
+  resolvedAt: timestamp("resolved_at"),
+});
+
+export type SodViolation = typeof sodViolations.$inferSelect;
+export type InsertSodViolation = typeof sodViolations.$inferInsert;
+
+// Data Access Log (for sensitive data access tracking)
+export const dataAccessLogs = pgTable("data_access_logs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").references(() => tenants.id),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  entityType: text("entity_type").notNull(), // case, document, lawyer, etc.
+  entityId: varchar("entity_id").notNull(),
+  accessType: text("access_type").notNull(), // view, download, export, print
+  fieldsAccessed: text("fields_accessed"), // JSON array of field names
+  purpose: text("purpose"), // Business justification if required
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type DataAccessLog = typeof dataAccessLogs.$inferSelect;
+export type InsertDataAccessLog = typeof dataAccessLogs.$inferInsert;
+
+// Compliance Reports
+export const complianceReports = pgTable("compliance_reports", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id),
+  reportType: text("report_type").notNull(), // audit_trail, access_report, sod_report, security_summary
+  reportName: text("report_name").notNull(),
+  periodStart: timestamp("period_start").notNull(),
+  periodEnd: timestamp("period_end").notNull(),
+  generatedBy: varchar("generated_by").notNull().references(() => users.id),
+  status: text("status").default("generating"), // generating, completed, failed
+  filePath: text("file_path"), // Path to generated report file
+  parameters: text("parameters"), // JSON of report parameters
+  summary: text("summary"), // JSON summary of report contents
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  completedAt: timestamp("completed_at"),
+});
+
+export type ComplianceReport = typeof complianceReports.$inferSelect;
+export type InsertComplianceReport = typeof complianceReports.$inferInsert;
+
+// Insert schemas for security tables
+export const insertAuditLogSchema = createInsertSchema(auditLogs).omit({ id: true, createdAt: true });
+export const insertSecurityEventSchema = createInsertSchema(securityEvents).omit({ id: true, createdAt: true });
+export const insertMfaSettingSchema = createInsertSchema(mfaSettings).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertMfaChallengeSchema = createInsertSchema(mfaChallenges).omit({ id: true, createdAt: true });
+export const insertUserSessionSchema = createInsertSchema(userSessions).omit({ id: true, createdAt: true });
+export const insertLoginAttemptSchema = createInsertSchema(loginAttempts).omit({ id: true, createdAt: true });
+export const insertAccountLockoutSchema = createInsertSchema(accountLockouts).omit({ id: true, lockedAt: true });
+export const insertPasswordHistorySchema = createInsertSchema(passwordHistory).omit({ id: true, createdAt: true });
+export const insertSecurityPolicySchema = createInsertSchema(securityPolicies).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertSodRuleSchema = createInsertSchema(sodRules).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertSodViolationSchema = createInsertSchema(sodViolations).omit({ id: true, detectedAt: true });
+export const insertDataAccessLogSchema = createInsertSchema(dataAccessLogs).omit({ id: true, createdAt: true });
+export const insertComplianceReportSchema = createInsertSchema(complianceReports).omit({ id: true, createdAt: true });
