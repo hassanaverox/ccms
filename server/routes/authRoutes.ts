@@ -197,6 +197,37 @@ export function registerAuthRoutes(app: Express): void {
   });
 
   /**
+   * GET /api/auth/me
+   * Returns the current authenticated user's details and permissions
+   * Used by frontend to check authentication status
+   */
+  app.get("/api/auth/me", async (req: Request, res: Response) => {
+    try {
+      const userId = req.session?.userId;
+      const tenantId = req.session?.tenantId;
+
+      if (!userId || !tenantId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      // Get full user details with role and permissions
+      const user = await storage.getUserWithDetails(userId);
+      if (!user) {
+        req.session.destroy(() => {});
+        return res.status(401).json({ error: "User not found" });
+      }
+
+      // Get effective permissions for the user
+      const permissions = await storage.getUserEffectivePermissions(userId);
+
+      res.json({ user, permissions });
+    } catch (error) {
+      console.error("Get current user error:", error);
+      res.status(500).json({ error: "Failed to get user details" });
+    }
+  });
+
+  /**
    * POST /api/auth/logout
    * Terminates the user session and clears cookies
    * Logs the logout event for audit purposes
