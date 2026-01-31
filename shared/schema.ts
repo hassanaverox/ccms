@@ -598,6 +598,28 @@ export const insertCaseReassignmentSchema = createInsertSchema(caseReassignments
 export type InsertCaseReassignment = z.infer<typeof insertCaseReassignmentSchema>;
 export type CaseReassignment = typeof caseReassignments.$inferSelect;
 
+// Approval Flow Configuration (per tenant)
+export const approvalFlowConfigs = pgTable("approval_flow_configs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").references(() => tenants.id).notNull(),
+  steps: text("steps").notNull(), // JSON array of ApprovalFlowStep
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// System Settings (per tenant)
+export const systemSettings = pgTable("system_settings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").references(() => tenants.id).notNull(),
+  enableDocumentCompression: boolean("enable_document_compression").default(false),
+  compressionQuality: integer("compression_quality").default(80),
+  maxUploadSizeMB: integer("max_upload_size_mb").default(10),
+  enableDocumentEncryption: boolean("enable_document_encryption").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Extended types for frontend with joined data
 export interface CaseWithDetails extends Case {
   court?: Court;

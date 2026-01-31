@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
-import { storage } from "./storage";
+import { dbStorage as storage } from "./dbStorage";
 import { z } from "zod";
 import bcrypt from "bcrypt";
 import crypto from "crypto";
