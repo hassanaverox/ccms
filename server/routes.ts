@@ -77,6 +77,13 @@ export async function registerRoutes(
     return region?.tenantId === tenantId;
   };
 
+  // Helper to sanitize user objects - remove sensitive fields before returning in API responses
+  const sanitizeUser = <T extends { password?: string; passwordResetToken?: string | null; passwordResetExpiry?: Date | null }>(user: T | null | undefined): Omit<T, 'password' | 'passwordResetToken' | 'passwordResetExpiry'> | null => {
+    if (!user) return null;
+    const { password, passwordResetToken, passwordResetExpiry, ...sanitized } = user;
+    return sanitized as Omit<T, 'password' | 'passwordResetToken' | 'passwordResetExpiry'>;
+  };
+
   // Helper to verify city belongs to user's tenant (via region)
   const verifyCityOwnership = async (cityId: string, tenantId: string): Promise<boolean> => {
     const city = await storage.getCity(cityId);
@@ -395,7 +402,7 @@ export async function registerRoutes(
       }
 
       const updatedUser = await storage.getUserWithDetails(userId);
-      res.json({ success: true, user: updatedUser });
+      res.json({ success: true, user: sanitizeUser(updatedUser) });
     } catch (error) {
       console.error("Error updating profile:", error);
       res.status(500).json({ error: "Failed to update profile" });
@@ -2353,7 +2360,7 @@ export async function registerRoutes(
       const tenantId = requireTenantId(req, res);
       if (!tenantId) return;
       const users = await storage.getUsers(tenantId);
-      res.json(users);
+      res.json(users.map(u => sanitizeUser(u)));
     } catch (error) {
       console.error("Error fetching users:", error);
       res.status(500).json({ error: "Failed to fetch users" });
@@ -2371,7 +2378,7 @@ export async function registerRoutes(
       if (!user) {
         return res.status(404).json({ error: "User not found" });
       }
-      res.json(user);
+      res.json(sanitizeUser(user));
     } catch (error) {
       console.error("Error fetching user:", error);
       res.status(500).json({ error: "Failed to fetch user" });
@@ -2459,7 +2466,7 @@ export async function registerRoutes(
       if (!user) {
         return res.status(404).json({ error: "User not found" });
       }
-      res.json(user);
+      res.json(sanitizeUser(user));
     } catch (error) {
       console.error("Error updating user:", error);
       res.status(500).json({ error: "Failed to update user" });
@@ -2595,7 +2602,7 @@ export async function registerRoutes(
       
       res.json({ 
         success: true, 
-        user: userWithDetails, 
+        user: sanitizeUser(userWithDetails), 
         permissions 
       });
     } catch (error) {
@@ -2846,7 +2853,7 @@ export async function registerRoutes(
       }
 
       const permissions = await storage.getUserEffectivePermissions(userId);
-      res.json({ user, permissions });
+      res.json({ user: sanitizeUser(user), permissions });
     } catch (error) {
       console.error("Error fetching current user:", error);
       res.status(500).json({ error: "Failed to fetch current user" });
