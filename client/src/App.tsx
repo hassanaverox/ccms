@@ -1,3 +1,16 @@
+/**
+ * Averox Legal - Court Case Management System
+ * Copyright (c) 2024 Averox Ltd. All rights reserved.
+ * 
+ * Main Application Entry Point
+ * 
+ * This is the root React component for the Averox Legal frontend.
+ * It sets up routing, authentication, theming, and the main layout.
+ * 
+ * @module App
+ * @author Averox Ltd Development Team
+ */
+
 import { useState, useEffect } from "react";
 import { Switch, Route, useLocation } from "wouter";
 import { queryClient, apiRequest } from "./lib/queryClient";

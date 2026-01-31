@@ -1,9 +1,29 @@
+/**
+ * Averox Legal - Court Case Management System
+ * Copyright (c) 2024 Averox Ltd. All rights reserved.
+ * 
+ * Main Server Entry Point
+ * 
+ * This is the primary entry point for the Averox Legal backend server.
+ * It configures Express middleware, session management, and API routes.
+ * 
+ * Features:
+ * - Express.js web server
+ * - Session-based authentication
+ * - Multi-tenant data isolation
+ * - RESTful API endpoints
+ * 
+ * @module server/index
+ * @author Averox Ltd Development Team
+ */
+
 import express, { type Request, Response, NextFunction } from "express";
 import session from "express-session";
-import { registerRoutes } from "./routes";
+import { registerRoutes } from "./routes/index";
 import { serveStatic } from "./static";
 import { createServer } from "http";
 
+// Initialize Express application
 const app = express();
 const httpServer = createServer(app);
 
@@ -30,7 +50,7 @@ app.use(
 
 app.use(express.urlencoded({ extended: false }));
 
-// Trust proxy for production (behind Replit's reverse proxy)
+// Trust proxy for production (behind reverse proxy)
 if (process.env.NODE_ENV === "production") {
   app.set("trust proxy", 1);
 }

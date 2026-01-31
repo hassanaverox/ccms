@@ -1,9 +1,34 @@
+/**
+ * Averox Legal - Court Case Management System
+ * Copyright (c) 2024 Averox Ltd. All rights reserved.
+ * 
+ * Database Schema Definitions
+ * 
+ * This module defines all database tables and their schemas using Drizzle ORM.
+ * It includes tables for:
+ * - Multi-tenant organization management
+ * - Case and hearing tracking
+ * - Document management
+ * - Lawyer onboarding and approvals
+ * - Financial tracking (collaterals, expenses, recoveries)
+ * - Role-Based Access Control (RBAC)
+ * - Security and audit logging
+ * 
+ * All tables support multi-tenancy through the tenantId column
+ * which links to the averox_tenants table.
+ * 
+ * @module shared/schema
+ * @author Averox Ltd Development Team
+ */
+
 import { sql } from "drizzle-orm";
 import { pgTable, text, varchar, integer, timestamp, boolean, decimal } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-// RBAC Enums
+// ============================================================
+// RBAC (Role-Based Access Control) Enums
+// ============================================================
 export const userRoles = ["super_admin", "admin", "manager", "user", "viewer"] as const;
 export const permissionActions = ["create", "read", "update", "delete", "export", "approve"] as const;
 export const permissionResources = [

@@ -1,3 +1,19 @@
+/**
+ * Averox Legal - Court Case Management System
+ * Copyright (c) 2024 Averox Ltd. All rights reserved.
+ * 
+ * Session Management Service
+ * 
+ * This service handles user session lifecycle:
+ * - Session creation with device tracking
+ * - Concurrent session limits per user
+ * - Session expiration and cleanup
+ * - Session activity monitoring
+ * 
+ * @module services/sessionService
+ * @author Averox Ltd Development Team
+ */
+
 import { db } from "../db";
 import * as schema from "@shared/schema";
 import { eq, and, desc, lt, sql } from "drizzle-orm";

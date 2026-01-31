@@ -1,3 +1,19 @@
+/**
+ * Averox Legal - Court Case Management System
+ * Copyright (c) 2024 Averox Ltd. All rights reserved.
+ * 
+ * Multi-Factor Authentication (MFA) Service
+ * 
+ * This service provides TOTP-based multi-factor authentication:
+ * - QR code generation for authenticator apps
+ * - TOTP token validation
+ * - Backup codes generation and validation
+ * - Encrypted secret storage using AES-256-GCM
+ * 
+ * @module services/mfaService
+ * @author Averox Ltd Development Team
+ */
+
 import { db } from "../db";
 import * as schema from "@shared/schema";
 import { eq, and } from "drizzle-orm";

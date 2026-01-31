@@ -1,3 +1,24 @@
+/**
+ * Averox Legal - Court Case Management System
+ * Copyright (c) 2024 Averox Ltd. All rights reserved.
+ * 
+ * Database Storage Implementation
+ * 
+ * This module implements the IStorage interface using PostgreSQL with Drizzle ORM.
+ * It provides all CRUD operations for the court case management system including:
+ * - User and tenant management
+ * - Case and hearing operations
+ * - Document management
+ * - Lawyer onboarding
+ * - Financial tracking
+ * - RBAC operations
+ * 
+ * All operations enforce multi-tenant data isolation at the storage layer.
+ * 
+ * @module server/dbStorage
+ * @author Averox Ltd Development Team
+ */
+
 import { eq, and, desc, sql, isNull } from "drizzle-orm";
 import { db } from "./db";
 import bcrypt from "bcrypt";

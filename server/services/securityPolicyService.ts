@@ -1,3 +1,20 @@
+/**
+ * Averox Legal - Court Case Management System
+ * Copyright (c) 2024 Averox Ltd. All rights reserved.
+ * 
+ * Security Policy Service
+ * 
+ * This service manages security policies and controls:
+ * - Password policies (length, complexity, history)
+ * - Account lockout after failed attempts
+ * - Session timeout configuration
+ * - Segregation of Duties (SoD) rules
+ * - Login attempt tracking
+ * 
+ * @module services/securityPolicyService
+ * @author Averox Ltd Development Team
+ */
+
 import { db } from "../db";
 import * as schema from "@shared/schema";
 import { eq, and, desc, gte, sql } from "drizzle-orm";

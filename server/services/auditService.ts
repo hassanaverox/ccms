@@ -1,9 +1,29 @@
+/**
+ * Averox Legal - Court Case Management System
+ * Copyright (c) 2024 Averox Ltd. All rights reserved.
+ * 
+ * Audit Logging Service
+ * 
+ * This service provides comprehensive audit logging for security and compliance.
+ * It tracks all user actions, security events, and data access for:
+ * - Regulatory compliance (SBP, PBA requirements)
+ * - Security monitoring and SIEM integration
+ * - User activity tracking
+ * - Data access auditing
+ * 
+ * @module services/auditService
+ * @author Averox Ltd Development Team
+ */
+
 import { db } from "../db";
 import * as schema from "@shared/schema";
 import { eq, and, desc, gte, lte, sql } from "drizzle-orm";
 import type { Request } from "express";
 import crypto from "crypto";
 
+/**
+ * Context information extracted from HTTP requests for audit logging
+ */
 export interface AuditContext {
   tenantId?: string | null;
   userId?: string | null;
