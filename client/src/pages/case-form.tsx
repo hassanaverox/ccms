@@ -1,3 +1,12 @@
+/**
+ * Averox Legal - Court Case Management System
+ * Copyright (c) 2024 Averox Ltd. All rights reserved.
+ * 
+ * Case Form Page - Create and edit court cases
+ * @module pages/case-form
+ * @author Averox Ltd Development Team
+ */
+
 import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";

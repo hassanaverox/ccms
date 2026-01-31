@@ -1,3 +1,12 @@
+/**
+ * Averox Legal - Court Case Management System
+ * Copyright (c) 2024 Averox Ltd. All rights reserved.
+ * 
+ * Training Page - User documentation and tutorials
+ * @module pages/training
+ * @author Averox Ltd Development Team
+ */
+
 import { useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";

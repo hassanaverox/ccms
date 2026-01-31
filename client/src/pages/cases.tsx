@@ -1,3 +1,19 @@
+/**
+ * Averox Legal - Court Case Management System
+ * Copyright (c) 2024 Averox Ltd. All rights reserved.
+ * 
+ * Cases List Page
+ * 
+ * Displays all court cases with filtering and search:
+ * - Case listing with pagination
+ * - Status and court type filtering
+ * - Quick search by case number/title
+ * - Export functionality
+ * 
+ * @module pages/cases
+ * @author Averox Ltd Development Team
+ */
+
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";

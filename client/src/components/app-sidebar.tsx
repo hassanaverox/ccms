@@ -1,3 +1,19 @@
+/**
+ * Averox Legal - Court Case Management System
+ * Copyright (c) 2024 Averox Ltd. All rights reserved.
+ * 
+ * Application Sidebar Component
+ * 
+ * Main navigation sidebar with:
+ * - Dashboard, Cases, Calendar, Documents sections
+ * - Lawyers and Alerts navigation
+ * - Admin settings access (for authorized users)
+ * - User profile display
+ * 
+ * @module components/app-sidebar
+ * @author Averox Ltd Development Team
+ */
+
 import { Link, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import {

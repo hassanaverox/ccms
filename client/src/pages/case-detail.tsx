@@ -1,3 +1,12 @@
+/**
+ * Averox Legal - Court Case Management System
+ * Copyright (c) 2024 Averox Ltd. All rights reserved.
+ * 
+ * Case Detail Page - Comprehensive case view with all related data
+ * @module pages/case-detail
+ * @author Averox Ltd Development Team
+ */
+
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, Link } from "wouter";

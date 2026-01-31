@@ -1,3 +1,18 @@
+/**
+ * Averox Legal - Court Case Management System
+ * Copyright (c) 2024 Averox Ltd. All rights reserved.
+ * 
+ * Query Client Configuration
+ * 
+ * TanStack Query client setup with:
+ * - Default query function for API calls
+ * - Error handling and retry logic
+ * - API request helper functions
+ * 
+ * @module lib/queryClient
+ * @author Averox Ltd Development Team
+ */
+
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
 
 async function throwIfResNotOk(res: Response) {

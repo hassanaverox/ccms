@@ -1,3 +1,22 @@
+/**
+ * Averox Legal - Court Case Management System
+ * Copyright (c) 2024 Averox Ltd. All rights reserved.
+ * 
+ * Admin Settings Page
+ * 
+ * Comprehensive administration interface for managing:
+ * - Users and role assignments
+ * - Role-Based Access Control (RBAC) configuration
+ * - Departments and organizational structure
+ * - Regions and cities
+ * - Storage settings (compression, encryption)
+ * - Security policies (password, session, MFA)
+ * - Audit logs and activity monitoring
+ * 
+ * @module pages/admin-settings
+ * @author Averox Ltd Development Team
+ */
+
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";

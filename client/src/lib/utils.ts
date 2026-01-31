@@ -1,3 +1,19 @@
+/**
+ * Averox Legal - Court Case Management System
+ * Copyright (c) 2024 Averox Ltd. All rights reserved.
+ * 
+ * Utility Functions
+ * 
+ * Common helper functions for:
+ * - Tailwind CSS class merging
+ * - PKR currency formatting
+ * - Date formatting (Pakistani format DD/MM/YYYY)
+ * - Status and priority helpers
+ * 
+ * @module lib/utils
+ * @author Averox Ltd Development Team
+ */
+
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
 

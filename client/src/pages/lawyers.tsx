@@ -1,3 +1,12 @@
+/**
+ * Averox Legal - Court Case Management System
+ * Copyright (c) 2024 Averox Ltd. All rights reserved.
+ * 
+ * Lawyers Page - Panel lawyer management and onboarding
+ * @module pages/lawyers
+ * @author Averox Ltd Development Team
+ */
+
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";

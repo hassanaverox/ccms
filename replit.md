@@ -34,8 +34,94 @@ The application is built with a client-server architecture. The frontend is deve
 -   **Typography**: Uses Roboto as the primary font and Roboto Mono for case numbers.
 -   **Components**: Leverages Shadcn/UI for a consistent and modern component library with small border radii (`rounded-md`).
 
+## Project Structure
+
+The codebase is organized into modular components with comprehensive developer documentation:
+
+### Server Structure (`server/`)
+```
+server/
+├── index.ts                 # Express server entry point
+├── db.ts                    # Database connection
+├── dbStorage.ts             # Database storage implementation
+├── storage.ts               # Storage interface definition
+├── middleware/
+│   └── auth.ts              # Authentication/authorization helpers
+├── routes/
+│   ├── index.ts             # Route aggregator
+│   ├── authRoutes.ts        # Login, logout, registration
+│   ├── caseRoutes.ts        # Case CRUD, hearings, parties, notes
+│   ├── lawyerRoutes.ts      # Lawyer onboarding and approvals
+│   ├── documentRoutes.ts    # Document upload/download
+│   ├── alertRoutes.ts       # Notifications and reminders
+│   ├── financialRoutes.ts   # Collaterals, expenses, milestones, recoveries
+│   ├── adminRoutes.ts       # RBAC, users, departments, regions
+│   ├── dashboardRoutes.ts   # Metrics and search
+│   ├── emailRoutes.ts       # SMTP testing
+│   └── securityRoutes.ts    # Audit logs, MFA, security policies
+├── services/
+│   ├── auditService.ts      # Audit logging
+│   ├── mfaService.ts        # Multi-factor authentication
+│   ├── securityPolicyService.ts  # Security policy management
+│   └── sessionService.ts    # Session management
+├── object_storage/
+│   ├── index.ts             # Object storage exports
+│   ├── objectStorage.ts     # Storage client wrapper
+│   ├── objectAcl.ts         # Access control policies
+│   └── routes.ts            # Upload/download routes
+└── utils/
+    ├── documentProcessor.ts # Compression/encryption
+    └── emailService.ts      # Email notifications
+```
+
+### Client Structure (`client/src/`)
+```
+client/src/
+├── App.tsx                  # Main application entry
+├── main.tsx                 # React root
+├── pages/
+│   ├── dashboard.tsx        # Main dashboard
+│   ├── cases.tsx            # Case listing
+│   ├── case-detail.tsx      # Case details view
+│   ├── case-form.tsx        # Case create/edit
+│   ├── calendar.tsx         # Hearing calendar
+│   ├── documents.tsx        # Document management
+│   ├── alerts.tsx           # Notifications
+│   ├── lawyers.tsx          # Lawyer management
+│   ├── pending-approvals.tsx # Approval workflow
+│   ├── settings.tsx         # User settings
+│   ├── admin-settings.tsx   # Admin configuration
+│   ├── login.tsx            # Authentication
+│   ├── reset-password.tsx   # Password recovery
+│   └── training.tsx         # User training
+├── components/
+│   ├── app-sidebar.tsx      # Navigation sidebar
+│   ├── ui/                  # Shadcn/UI components
+│   └── ...                  # Feature components
+└── lib/
+    ├── queryClient.ts       # TanStack Query setup
+    ├── utils.ts             # Utility functions
+    ├── use-permissions.ts   # Permission hooks
+    └── theme-provider.tsx   # Theme management
+```
+
+### Shared (`shared/`)
+```
+shared/
+└── schema.ts                # Drizzle ORM schema definitions
+```
+
+## Branding
+All source files include Averox Ltd copyright headers in the format:
+```
+/**
+ * Averox Legal - Court Case Management System
+ * Copyright (c) 2024 Averox Ltd. All rights reserved.
+ */
+```
+
 ## External Dependencies
--   **Replit Object Storage**: Utilized for storing documents and files (backend is Google Cloud Storage).
+-   **Averox Object Storage**: Utilized for storing documents and files (Google Cloud Storage backend).
 -   **Nodemailer**: For sending emails and handling SMTP communications.
 -   **TanStack Query v5**: For data fetching, caching, and synchronization in the frontend.
 -   **Wouter**: Frontend routing library.

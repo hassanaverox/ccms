@@ -1,3 +1,20 @@
+/**
+ * Averox Legal - Court Case Management System
+ * Copyright (c) 2024 Averox Ltd. All rights reserved.
+ * 
+ * Dashboard Page
+ * 
+ * Main dashboard displaying key metrics and recent activity:
+ * - Case statistics (total, active, pending)
+ * - Financial summaries (claims, recoveries)
+ * - Upcoming hearings calendar
+ * - Recent case activity
+ * - Charts and visualizations
+ * 
+ * @module pages/dashboard
+ * @author Averox Ltd Development Team
+ */
+
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";

@@ -1,3 +1,12 @@
+/**
+ * Averox Legal - Court Case Management System
+ * Copyright (c) 2024 Averox Ltd. All rights reserved.
+ * 
+ * 404 Not Found Page
+ * @module pages/not-found
+ * @author Averox Ltd Development Team
+ */
+
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { FileQuestion, ArrowLeft, Home } from "lucide-react";
