@@ -1740,15 +1740,17 @@ function SecurityTab() {
   const { toast } = useToast();
   const [activeSubTab, setActiveSubTab] = useState("dashboard");
 
-  const { data: auditLogs = [], isLoading: logsLoading } = useQuery<any[]>({
+  const { data: auditLogsData, isLoading: logsLoading } = useQuery<{ logs: any[]; total: number }>({
     queryKey: ["/api/security/audit-logs"],
     enabled: activeSubTab === "audit-logs",
   });
+  const auditLogs = auditLogsData?.logs || [];
 
-  const { data: securityEvents = [], isLoading: eventsLoading } = useQuery<any[]>({
+  const { data: securityEventsData, isLoading: eventsLoading } = useQuery<{ events: any[]; total: number }>({
     queryKey: ["/api/security/events"],
     enabled: activeSubTab === "events",
   });
+  const securityEvents = securityEventsData?.events || [];
 
   const { data: securityPolicy } = useQuery<any>({
     queryKey: ["/api/security/policy"],
@@ -1915,7 +1917,7 @@ function SecurityTab() {
                 <CardHeader className="flex flex-row items-center justify-between gap-2">
                   <CardTitle className="text-lg">Audit Logs</CardTitle>
                   <Button variant="outline" size="sm" asChild>
-                    <a href="/api/security/siem-export?format=json" download>
+                    <a href={`/api/security/audit-logs/export?format=json&startDate=${new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()}&endDate=${new Date().toISOString()}`} download>
                       Export for SIEM
                     </a>
                   </Button>

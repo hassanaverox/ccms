@@ -217,6 +217,37 @@ export async function unlockAccount(
   return true;
 }
 
+export async function getActiveLockouts(tenantId: string): Promise<(schema.AccountLockout & { user?: { tenantId: string | null } })[]> {
+  const lockouts = await db
+    .select({
+      lockout: schema.accountLockouts,
+      user: schema.users,
+    })
+    .from(schema.accountLockouts)
+    .leftJoin(schema.users, eq(schema.accountLockouts.userId, schema.users.id))
+    .where(eq(schema.accountLockouts.isActive, true))
+    .orderBy(desc(schema.accountLockouts.lockedAt));
+
+  const now = new Date();
+  const activeLockouts: schema.AccountLockout[] = [];
+
+  for (const { lockout, user } of lockouts) {
+    if (user && user.tenantId !== tenantId) {
+      continue;
+    }
+    if (lockout.lockedUntil && now > lockout.lockedUntil) {
+      await db
+        .update(schema.accountLockouts)
+        .set({ isActive: false })
+        .where(eq(schema.accountLockouts.id, lockout.id));
+    } else {
+      activeLockouts.push(lockout);
+    }
+  }
+
+  return activeLockouts;
+}
+
 export async function getSodRules(tenantId: string): Promise<schema.SodRule[]> {
   return db
     .select()

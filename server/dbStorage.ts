@@ -660,44 +660,64 @@ export class DatabaseStorage implements IStorage {
     const alerts = await db.select().from(schema.alerts).where(eq(schema.alerts.tenantId, tenantId));
 
     const activeCases = cases.filter(c => c.litigationStatus === "active").length;
-    const closedCases = cases.filter(c => c.litigationStatus !== "active").length;
     const totalClaimAmount = cases.reduce((sum, c) => sum + parseFloat(c.claimAmount || "0"), 0);
-    const pendingAlerts = alerts.filter(a => !a.isDismissed).length;
 
     const today = new Date();
-    const thirtyDaysAgo = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000);
-    const upcomingHearings = (await db.select().from(schema.hearings)).filter(h => {
+    const sevenDaysFromNow = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000);
+    const allHearings = await db.select().from(schema.hearings);
+    const pendingHearings = allHearings.filter(h => {
       const hDate = new Date(h.hearingDate);
-      return hDate >= today && hDate <= new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000);
+      return hDate >= today;
     }).length;
+    const upcomingHearingsThisWeek = allHearings.filter(h => {
+      const hDate = new Date(h.hearingDate);
+      return hDate >= today && hDate <= sevenDaysFromNow;
+    });
+
+    const recentCases = cases.slice(0, 5);
+    const recentCasesWithDetails: CaseWithDetails[] = [];
+    for (const c of recentCases) {
+      const lawyer = c.lawyerId ? await db.select().from(schema.lawyers).where(eq(schema.lawyers.id, c.lawyerId)).then(r => r[0]) : undefined;
+      recentCasesWithDetails.push({ ...c, lawyer });
+    }
+
+    const upcomingHearingsWithCase: HearingWithCase[] = [];
+    for (const h of upcomingHearingsThisWeek.slice(0, 5)) {
+      const caseItem = await db.select().from(schema.cases).where(eq(schema.cases.id, h.caseId)).then(r => r[0]);
+      if (caseItem) {
+        upcomingHearingsWithCase.push({ ...h, case: caseItem });
+      }
+    }
 
     return {
       totalCases: cases.length,
       activeCases,
-      closedCases,
+      pendingHearings,
+      upcomingThisWeek: upcomingHearingsThisWeek.length,
+      criticalAlerts: alerts.filter(a => !a.isDismissed).length,
       totalClaimAmount,
-      upcomingHearings,
-      pendingAlerts,
-      activeLawyers: lawyers.filter(l => l.status === "active").length,
-      casesByStatus: {
-        filed: cases.filter(c => c.status === "filed").length,
-        in_progress: cases.filter(c => c.status === "in_progress").length,
-        adjourned: cases.filter(c => c.status === "adjourned").length,
-        reserved: cases.filter(c => c.status === "reserved").length,
-        decided: cases.filter(c => c.status === "decided").length,
-        appeal: cases.filter(c => c.status === "appeal").length,
-        closed: cases.filter(c => c.status === "closed").length,
-      },
-      casesByType: {
-        recovery: cases.filter(c => c.caseType === "recovery").length,
-        mortgage: cases.filter(c => c.caseType === "mortgage").length,
-        guarantee: cases.filter(c => c.caseType === "guarantee").length,
-        injunction: cases.filter(c => c.caseType === "injunction").length,
-        writ: cases.filter(c => c.caseType === "writ").length,
-        appeal: cases.filter(c => c.caseType === "appeal").length,
-        revision: cases.filter(c => c.caseType === "revision").length,
-        execution: cases.filter(c => c.caseType === "execution").length,
-      },
+      recoveredAmount: 0,
+      casesByStatus: [
+        { status: "filed", count: cases.filter(c => c.status === "filed").length },
+        { status: "in_progress", count: cases.filter(c => c.status === "in_progress").length },
+        { status: "adjourned", count: cases.filter(c => c.status === "adjourned").length },
+        { status: "reserved", count: cases.filter(c => c.status === "reserved").length },
+        { status: "decided", count: cases.filter(c => c.status === "decided").length },
+        { status: "appeal", count: cases.filter(c => c.status === "appeal").length },
+        { status: "closed", count: cases.filter(c => c.status === "closed").length },
+      ].filter(s => s.count > 0),
+      casesByType: [
+        { type: "recovery", count: cases.filter(c => c.caseType === "recovery").length },
+        { type: "mortgage", count: cases.filter(c => c.caseType === "mortgage").length },
+        { type: "guarantee", count: cases.filter(c => c.caseType === "guarantee").length },
+        { type: "injunction", count: cases.filter(c => c.caseType === "injunction").length },
+        { type: "writ", count: cases.filter(c => c.caseType === "writ").length },
+        { type: "appeal", count: cases.filter(c => c.caseType === "appeal").length },
+        { type: "revision", count: cases.filter(c => c.caseType === "revision").length },
+        { type: "execution", count: cases.filter(c => c.caseType === "execution").length },
+      ].filter(t => t.count > 0),
+      recentCases: recentCasesWithDetails,
+      upcomingHearings: upcomingHearingsWithCase,
     };
   }
 

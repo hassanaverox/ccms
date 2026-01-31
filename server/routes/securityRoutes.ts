@@ -630,31 +630,47 @@ export function registerSecurityRoutes(app: Express) {
 
       const today = new Date();
       today.setHours(0, 0, 0, 0);
+      const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
       const weekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
 
       const [
         recentEvents,
+        auditLogs24h,
         sessionStats,
         sodViolations,
+        activeLockouts,
       ] = await Promise.all([
         auditService.getSecurityEvents({
           tenantId,
           startDate: weekAgo,
           limit: 10,
         }),
+        auditService.getAuditLogs({
+          tenantId,
+          startDate: dayAgo,
+          limit: 1000,
+        }),
         sessionService.getSessionStats(tenantId),
         securityPolicyService.getSodViolations(tenantId, "open"),
+        securityPolicyService.getActiveLockouts(tenantId),
       ]);
 
       const criticalEvents = recentEvents.events.filter(e => 
         e.severity === "critical" || e.severity === "high"
       );
 
+      const failedLogins = auditLogs24h.logs.filter(log => 
+        log.eventType === "login_failed"
+      ).length;
+
       res.json({
+        totalEvents: auditLogs24h.total,
+        criticalEvents: criticalEvents.length,
+        failedLogins: failedLogins,
+        activeLockouts: activeLockouts.length,
         activeSessions: sessionStats.activeSessions,
         uniqueUsers: sessionStats.uniqueUsers,
         recentSecurityEvents: recentEvents.events.slice(0, 5),
-        criticalEventCount: criticalEvents.length,
         openSodViolations: sodViolations.length,
         lastUpdated: new Date().toISOString(),
       });
