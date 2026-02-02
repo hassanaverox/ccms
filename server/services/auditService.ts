@@ -283,6 +283,55 @@ export async function acknowledgeSecurityEvent(
   return event || null;
 }
 
+export async function deleteSecurityEvent(
+  eventId: string,
+  tenantId: string
+): Promise<boolean> {
+  const result = await db
+    .delete(schema.securityEvents)
+    .where(and(
+      eq(schema.securityEvents.id, eventId),
+      eq(schema.securityEvents.tenantId, tenantId)
+    ))
+    .returning();
+  return result.length > 0;
+}
+
+export async function clearSecurityEvents(
+  tenantId: string,
+  acknowledgedOnly: boolean = false
+): Promise<number> {
+  const conditions = [eq(schema.securityEvents.tenantId, tenantId)];
+  if (acknowledgedOnly) {
+    conditions.push(eq(schema.securityEvents.acknowledged, true));
+  }
+
+  const result = await db
+    .delete(schema.securityEvents)
+    .where(and(...conditions))
+    .returning();
+  return result.length;
+}
+
+export async function acknowledgeAllSecurityEvents(
+  tenantId: string,
+  acknowledgedBy: string
+): Promise<number> {
+  const result = await db
+    .update(schema.securityEvents)
+    .set({
+      acknowledged: true,
+      acknowledgedBy,
+      acknowledgedAt: new Date(),
+    })
+    .where(and(
+      eq(schema.securityEvents.tenantId, tenantId),
+      eq(schema.securityEvents.acknowledged, false)
+    ))
+    .returning();
+  return result.length;
+}
+
 export async function getDataAccessLogs(params: {
   tenantId: string;
   userId?: string;
@@ -329,6 +378,23 @@ export async function getDataAccessLogs(params: {
     .where(and(...conditions));
 
   return { logs, total: Number(count) };
+}
+
+export async function clearAuditLogs(
+  tenantId: string,
+  olderThanDays: number = 90
+): Promise<number> {
+  const cutoffDate = new Date();
+  cutoffDate.setDate(cutoffDate.getDate() - olderThanDays);
+
+  const result = await db
+    .delete(schema.auditLogs)
+    .where(and(
+      eq(schema.auditLogs.tenantId, tenantId),
+      lte(schema.auditLogs.createdAt, cutoffDate)
+    ))
+    .returning();
+  return result.length;
 }
 
 export async function exportAuditLogsForSIEM(params: {

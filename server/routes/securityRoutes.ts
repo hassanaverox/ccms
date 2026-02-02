@@ -118,6 +118,29 @@ export function registerSecurityRoutes(app: Express) {
     }
   });
 
+  app.delete("/api/security/audit-logs", async (req, res) => {
+    try {
+      if (!await requireSuperAdmin(req, res)) return;
+
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+
+      const { olderThanDays = "90" } = req.query;
+      const days = parseInt(olderThanDays as string);
+
+      if (isNaN(days) || days < 30) {
+        return res.status(400).json({ error: "olderThanDays must be at least 30" });
+      }
+
+      const count = await auditService.clearAuditLogs(tenantId, days);
+
+      res.json({ success: true, count });
+    } catch (error) {
+      console.error("Error clearing audit logs:", error);
+      res.status(500).json({ error: "Failed to clear audit logs" });
+    }
+  });
+
   // ============================================================================
   // SECURITY EVENTS
   // ============================================================================
@@ -169,6 +192,61 @@ export function registerSecurityRoutes(app: Express) {
     } catch (error) {
       console.error("Error acknowledging security event:", error);
       res.status(500).json({ error: "Failed to acknowledge security event" });
+    }
+  });
+
+  app.delete("/api/security/events/:id", async (req, res) => {
+    try {
+      if (!await requireSuperAdmin(req, res)) return;
+
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+
+      const deleted = await auditService.deleteSecurityEvent(req.params.id, tenantId);
+      if (!deleted) {
+        return res.status(404).json({ error: "Security event not found" });
+      }
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting security event:", error);
+      res.status(500).json({ error: "Failed to delete security event" });
+    }
+  });
+
+  app.delete("/api/security/events", async (req, res) => {
+    try {
+      if (!await requireSuperAdmin(req, res)) return;
+
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+
+      const { acknowledged } = req.query;
+      const count = await auditService.clearSecurityEvents(tenantId, acknowledged === "true");
+
+      res.json({ success: true, count });
+    } catch (error) {
+      console.error("Error clearing security events:", error);
+      res.status(500).json({ error: "Failed to clear security events" });
+    }
+  });
+
+  app.post("/api/security/events/acknowledge-all", async (req, res) => {
+    try {
+      if (!await requireSuperAdmin(req, res)) return;
+
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+
+      const userId = requireUserId(req, res);
+      if (!userId) return;
+
+      const count = await auditService.acknowledgeAllSecurityEvents(tenantId, userId);
+
+      res.json({ success: true, count });
+    } catch (error) {
+      console.error("Error acknowledging all security events:", error);
+      res.status(500).json({ error: "Failed to acknowledge all security events" });
     }
   });
 
@@ -471,6 +549,58 @@ export function registerSecurityRoutes(app: Express) {
     }
   });
 
+  app.put("/api/security/sod/rules/:id", async (req, res) => {
+    try {
+      if (!await requireSuperAdmin(req, res)) return;
+
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+
+      const parseResult = sodRuleCreateSchema.partial().safeParse(req.body);
+      if (!parseResult.success) {
+        return res.status(400).json({ 
+          error: "Invalid SoD rule data", 
+          details: parseResult.error.errors 
+        });
+      }
+
+      const rule = await securityPolicyService.updateSodRule(
+        req.params.id,
+        tenantId,
+        parseResult.data
+      );
+
+      if (!rule) {
+        return res.status(404).json({ error: "SoD rule not found" });
+      }
+
+      res.json(rule);
+    } catch (error) {
+      console.error("Error updating SoD rule:", error);
+      res.status(500).json({ error: "Failed to update SoD rule" });
+    }
+  });
+
+  app.delete("/api/security/sod/rules/:id", async (req, res) => {
+    try {
+      if (!await requireSuperAdmin(req, res)) return;
+
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+
+      const deleted = await securityPolicyService.deleteSodRule(req.params.id, tenantId);
+
+      if (!deleted) {
+        return res.status(404).json({ error: "SoD rule not found" });
+      }
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting SoD rule:", error);
+      res.status(500).json({ error: "Failed to delete SoD rule" });
+    }
+  });
+
   app.get("/api/security/sod/violations", async (req, res) => {
     try {
       const tenantId = requireTenantId(req, res);
@@ -670,6 +800,22 @@ export function registerSecurityRoutes(app: Express) {
     } catch (error) {
       console.error("Error unlocking account:", error);
       res.status(500).json({ error: "Failed to unlock account" });
+    }
+  });
+
+  app.delete("/api/security/lockouts/history", async (req, res) => {
+    try {
+      if (!await requireSuperAdmin(req, res)) return;
+
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+
+      const count = await securityPolicyService.clearLockoutHistory(tenantId);
+
+      res.json({ success: true, count });
+    } catch (error) {
+      console.error("Error clearing lockout history:", error);
+      res.status(500).json({ error: "Failed to clear lockout history" });
     }
   });
 

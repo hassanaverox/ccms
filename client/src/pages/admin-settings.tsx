@@ -34,7 +34,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/lib/use-permissions";
-import { Users, Shield, Building2, MapPin, Plus, Edit, Trash2, Eye, EyeOff, Lock, AlertTriangle, GitBranch, GripVertical, ArrowUp, ArrowDown, HardDrive, ShieldCheck, Activity, History, Key, Smartphone, Ban, FileCheck } from "lucide-react";
+import { Users, Shield, Building2, MapPin, Plus, Edit, Trash2, Eye, EyeOff, Lock, AlertTriangle, GitBranch, GripVertical, ArrowUp, ArrowDown, HardDrive, ShieldCheck, Activity, History, Key, Smartphone, Ban, FileCheck, CheckCircle, Pencil } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { 
   UserWithDetails, Role, Department, Region, CityWithRegion, Permission, 
   RoleWithPermissions, FieldPermission 
@@ -1761,6 +1762,7 @@ function SecurityTab() {
   const [isEditingPolicy, setIsEditingPolicy] = useState(false);
   const [policyForm, setPolicyForm] = useState<any>(null);
   const [showSodDialog, setShowSodDialog] = useState(false);
+  const [editingSodRule, setEditingSodRule] = useState<any>(null);
   const [sodForm, setSodForm] = useState({
     name: "",
     description: "",
@@ -1878,6 +1880,88 @@ function SecurityTab() {
     },
     onError: () => {
       toast({ title: "Failed to create SoD rule", variant: "destructive" });
+    },
+  });
+
+  const updateSodRuleMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: any }) => apiRequest("PUT", `/api/security/sod/rules/${id}`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/security/sod/rules"] });
+      setEditingSodRule(null);
+      toast({ title: "SoD rule updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update SoD rule", variant: "destructive" });
+    },
+  });
+
+  const deleteSodRuleMutation = useMutation({
+    mutationFn: async (id: string) => apiRequest("DELETE", `/api/security/sod/rules/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/security/sod/rules"] });
+      toast({ title: "SoD rule deleted" });
+    },
+    onError: () => {
+      toast({ title: "Failed to delete SoD rule", variant: "destructive" });
+    },
+  });
+
+  const deleteSecurityEventMutation = useMutation({
+    mutationFn: async (id: string) => apiRequest("DELETE", `/api/security/events/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/security/events"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/security/dashboard"] });
+      toast({ title: "Security event deleted" });
+    },
+    onError: () => {
+      toast({ title: "Failed to delete security event", variant: "destructive" });
+    },
+  });
+
+  const clearSecurityEventsMutation = useMutation({
+    mutationFn: async (acknowledgedOnly: boolean) => apiRequest("DELETE", `/api/security/events?acknowledged=${acknowledgedOnly}`),
+    onSuccess: (data: any) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/security/events"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/security/dashboard"] });
+      toast({ title: `Cleared ${data.count || 0} security events` });
+    },
+    onError: () => {
+      toast({ title: "Failed to clear security events", variant: "destructive" });
+    },
+  });
+
+  const acknowledgeAllEventsMutation = useMutation({
+    mutationFn: async () => apiRequest("POST", "/api/security/events/acknowledge-all"),
+    onSuccess: (data: any) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/security/events"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/security/dashboard"] });
+      toast({ title: `Acknowledged ${data.count || 0} events` });
+    },
+    onError: () => {
+      toast({ title: "Failed to acknowledge events", variant: "destructive" });
+    },
+  });
+
+  const clearLockoutHistoryMutation = useMutation({
+    mutationFn: async () => apiRequest("DELETE", "/api/security/lockouts/history"),
+    onSuccess: (data: any) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/security/lockouts"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/security/dashboard"] });
+      toast({ title: `Cleared ${data.count || 0} lockout records` });
+    },
+    onError: () => {
+      toast({ title: "Failed to clear lockout history", variant: "destructive" });
+    },
+  });
+
+  const clearAuditLogsMutation = useMutation({
+    mutationFn: async (days: number) => apiRequest("DELETE", `/api/security/audit-logs?olderThanDays=${days}`),
+    onSuccess: (data: any) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/security/audit-logs"] });
+      toast({ title: `Cleared ${data.count || 0} audit log entries` });
+    },
+    onError: () => {
+      toast({ title: "Failed to clear audit logs", variant: "destructive" });
     },
   });
 
@@ -2100,12 +2184,45 @@ function SecurityTab() {
             <TabsContent value="audit-logs">
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between gap-2">
-                  <CardTitle className="text-lg">Audit Logs</CardTitle>
-                  <Button variant="outline" size="sm" asChild>
-                    <a href={`/api/security/audit-logs/export?format=json&startDate=${new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()}&endDate=${new Date().toISOString()}`} download>
-                      Export for SIEM
-                    </a>
-                  </Button>
+                  <div>
+                    <CardTitle className="text-lg">Audit Logs</CardTitle>
+                    <CardDescription>View and manage audit trail records</CardDescription>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" asChild>
+                      <a href={`/api/security/audit-logs/export?format=json&startDate=${new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()}&endDate=${new Date().toISOString()}`} download>
+                        Export for SIEM
+                      </a>
+                    </Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="outline" size="sm" data-testid="button-clear-audit-logs-menu">
+                          <Trash2 className="h-4 w-4 mr-2" />
+                          Clear Old Logs
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          onClick={() => clearAuditLogsMutation.mutate(90)}
+                          disabled={clearAuditLogsMutation.isPending}
+                        >
+                          Older than 90 days
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => clearAuditLogsMutation.mutate(180)}
+                          disabled={clearAuditLogsMutation.isPending}
+                        >
+                          Older than 180 days
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => clearAuditLogsMutation.mutate(365)}
+                          disabled={clearAuditLogsMutation.isPending}
+                        >
+                          Older than 1 year
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                 </CardHeader>
                 <CardContent>
                   {logsLoading ? (
@@ -2152,8 +2269,46 @@ function SecurityTab() {
 
             <TabsContent value="events">
               <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Security Events</CardTitle>
+                <CardHeader className="flex flex-row items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-lg">Security Events</CardTitle>
+                    <CardDescription>Monitor and manage security-related events</CardDescription>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => acknowledgeAllEventsMutation.mutate()}
+                      disabled={acknowledgeAllEventsMutation.isPending || securityEvents.every((e: any) => e.acknowledged)}
+                      data-testid="button-acknowledge-all-events"
+                    >
+                      <CheckCircle className="h-4 w-4 mr-2" />
+                      Acknowledge All
+                    </Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="outline" size="sm" data-testid="button-clear-events-menu">
+                          <Trash2 className="h-4 w-4 mr-2" />
+                          Clear Events
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          onClick={() => clearSecurityEventsMutation.mutate(true)}
+                          disabled={clearSecurityEventsMutation.isPending}
+                        >
+                          Clear Acknowledged Only
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => clearSecurityEventsMutation.mutate(false)}
+                          disabled={clearSecurityEventsMutation.isPending}
+                          className="text-destructive"
+                        >
+                          Clear All Events
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                 </CardHeader>
                 <CardContent>
                   {eventsLoading ? (
@@ -2170,7 +2325,8 @@ function SecurityTab() {
                             <TableHead>User</TableHead>
                             <TableHead>IP Address</TableHead>
                             <TableHead>Severity</TableHead>
-                            <TableHead>Resolved</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead className="text-right">Actions</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -2188,11 +2344,22 @@ function SecurityTab() {
                                 </Badge>
                               </TableCell>
                               <TableCell>
-                                {event.resolved ? (
-                                  <Badge variant="default">Resolved</Badge>
+                                {event.acknowledged ? (
+                                  <Badge variant="default">Acknowledged</Badge>
                                 ) : (
                                   <Badge variant="secondary">Pending</Badge>
                                 )}
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  onClick={() => deleteSecurityEventMutation.mutate(event.id)}
+                                  disabled={deleteSecurityEventMutation.isPending}
+                                  data-testid={`button-delete-event-${event.id}`}
+                                >
+                                  <Trash2 className="h-4 w-4 text-destructive" />
+                                </Button>
                               </TableCell>
                             </TableRow>
                           ))}
@@ -2537,6 +2704,7 @@ function SecurityTab() {
                           <TableHead>Description</TableHead>
                           <TableHead>Conflicting Permissions</TableHead>
                           <TableHead>Status</TableHead>
+                          <TableHead className="text-right">Actions</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -2561,6 +2729,38 @@ function SecurityTab() {
                               <Badge variant={rule.isActive ? "default" : "secondary"}>
                                 {rule.isActive ? "Active" : "Inactive"}
                               </Badge>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <div className="flex justify-end gap-1">
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  onClick={() => {
+                                    setEditingSodRule(rule);
+                                    setSodForm({
+                                      name: rule.name,
+                                      description: rule.description || "",
+                                      permission1Resource: rule.permission1Resource,
+                                      permission1Action: rule.permission1Action,
+                                      permission2Resource: rule.permission2Resource,
+                                      permission2Action: rule.permission2Action,
+                                    });
+                                    setShowSodDialog(true);
+                                  }}
+                                  data-testid={`button-edit-sod-${rule.id}`}
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  onClick={() => deleteSodRuleMutation.mutate(rule.id)}
+                                  disabled={deleteSodRuleMutation.isPending}
+                                  data-testid={`button-delete-sod-${rule.id}`}
+                                >
+                                  <Trash2 className="h-4 w-4 text-destructive" />
+                                </Button>
+                              </div>
                             </TableCell>
                           </TableRow>
                         ))}
@@ -2601,10 +2801,16 @@ function SecurityTab() {
                 </CardContent>
               </Card>
 
-              <Dialog open={showSodDialog} onOpenChange={setShowSodDialog}>
+              <Dialog open={showSodDialog} onOpenChange={(open) => {
+                  setShowSodDialog(open);
+                  if (!open) {
+                    setEditingSodRule(null);
+                    setSodForm({ name: "", description: "", permission1Resource: "", permission1Action: "", permission2Resource: "", permission2Action: "" });
+                  }
+                }}>
                 <DialogContent>
                   <DialogHeader>
-                    <DialogTitle>Create Segregation of Duties Rule</DialogTitle>
+                    <DialogTitle>{editingSodRule ? "Edit Segregation of Duties Rule" : "Create Segregation of Duties Rule"}</DialogTitle>
                   </DialogHeader>
                   <div className="space-y-4">
                     <div className="space-y-2">
@@ -2702,11 +2908,19 @@ function SecurityTab() {
                       Cancel
                     </Button>
                     <Button
-                      onClick={() => createSodRuleMutation.mutate(sodForm)}
-                      disabled={createSodRuleMutation.isPending || !sodForm.name || !sodForm.permission1Resource || !sodForm.permission1Action || !sodForm.permission2Resource || !sodForm.permission2Action}
-                      data-testid="button-create-sod-rule"
+                      onClick={() => {
+                        if (editingSodRule) {
+                          updateSodRuleMutation.mutate({ id: editingSodRule.id, data: sodForm });
+                        } else {
+                          createSodRuleMutation.mutate(sodForm);
+                        }
+                      }}
+                      disabled={(editingSodRule ? updateSodRuleMutation.isPending : createSodRuleMutation.isPending) || !sodForm.name || !sodForm.permission1Resource || !sodForm.permission1Action || !sodForm.permission2Resource || !sodForm.permission2Action}
+                      data-testid="button-save-sod-rule"
                     >
-                      {createSodRuleMutation.isPending ? "Creating..." : "Create Rule"}
+                      {editingSodRule
+                        ? (updateSodRuleMutation.isPending ? "Saving..." : "Save Changes")
+                        : (createSodRuleMutation.isPending ? "Creating..." : "Create Rule")}
                     </Button>
                   </DialogFooter>
                 </DialogContent>
@@ -2799,11 +3013,23 @@ function SecurityTab() {
 
             <TabsContent value="lockouts">
               <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Active Account Lockouts</CardTitle>
-                  <CardDescription>
-                    Accounts currently locked due to failed login attempts
-                  </CardDescription>
+                <CardHeader className="flex flex-row items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-lg">Active Account Lockouts</CardTitle>
+                    <CardDescription>
+                      Accounts currently locked due to failed login attempts
+                    </CardDescription>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => clearLockoutHistoryMutation.mutate()}
+                    disabled={clearLockoutHistoryMutation.isPending}
+                    data-testid="button-clear-lockout-history"
+                  >
+                    <Trash2 className="h-4 w-4 mr-2" />
+                    Clear History
+                  </Button>
                 </CardHeader>
                 <CardContent>
                   {lockouts.length === 0 ? (

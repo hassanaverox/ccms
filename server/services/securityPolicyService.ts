@@ -234,6 +234,33 @@ export async function unlockAccount(
   return true;
 }
 
+export async function clearLockoutHistory(tenantId: string): Promise<number> {
+  const inactiveLockoutsForTenant = await db
+    .select({ lockoutId: schema.accountLockouts.id })
+    .from(schema.accountLockouts)
+    .leftJoin(schema.users, eq(schema.accountLockouts.userId, schema.users.id))
+    .where(and(
+      eq(schema.accountLockouts.isActive, false),
+      eq(schema.users.tenantId, tenantId)
+    ));
+
+  if (inactiveLockoutsForTenant.length === 0) {
+    return 0;
+  }
+
+  const lockoutIds = inactiveLockoutsForTenant.map(l => l.lockoutId);
+  let deletedCount = 0;
+  
+  for (const lockoutId of lockoutIds) {
+    await db
+      .delete(schema.accountLockouts)
+      .where(eq(schema.accountLockouts.id, lockoutId));
+    deletedCount++;
+  }
+  
+  return deletedCount;
+}
+
 export async function getActiveLockouts(tenantId: string): Promise<schema.AccountLockout[]> {
   const lockouts = await db
     .select({
@@ -281,6 +308,36 @@ export async function getSodRules(tenantId: string): Promise<schema.SodRule[]> {
 export async function createSodRule(rule: schema.InsertSodRule): Promise<schema.SodRule> {
   const [created] = await db.insert(schema.sodRules).values(rule).returning();
   return created;
+}
+
+export async function updateSodRule(
+  ruleId: string,
+  tenantId: string,
+  updates: Partial<schema.InsertSodRule>
+): Promise<schema.SodRule | null> {
+  const [updated] = await db
+    .update(schema.sodRules)
+    .set({ ...updates, updatedAt: new Date() })
+    .where(and(
+      eq(schema.sodRules.id, ruleId),
+      eq(schema.sodRules.tenantId, tenantId)
+    ))
+    .returning();
+  return updated || null;
+}
+
+export async function deleteSodRule(
+  ruleId: string,
+  tenantId: string
+): Promise<boolean> {
+  const result = await db
+    .delete(schema.sodRules)
+    .where(and(
+      eq(schema.sodRules.id, ruleId),
+      eq(schema.sodRules.tenantId, tenantId)
+    ))
+    .returning();
+  return result.length > 0;
 }
 
 export async function checkSodViolations(
