@@ -360,6 +360,22 @@ export function registerSecurityRoutes(app: Express) {
     }
   });
 
+  const securityPolicyUpdateSchema = z.object({
+    passwordMinLength: z.number().min(8).max(32).optional(),
+    passwordRequireUppercase: z.boolean().optional(),
+    passwordRequireLowercase: z.boolean().optional(),
+    passwordRequireNumbers: z.boolean().optional(),
+    passwordRequireSpecial: z.boolean().optional(),
+    passwordHistoryCount: z.number().min(0).max(24).optional(),
+    passwordExpiryDays: z.number().min(0).max(365).optional(),
+    maxFailedLoginAttempts: z.number().min(3).max(10).optional(),
+    lockoutDurationMinutes: z.number().min(5).max(60).optional(),
+    sessionTimeoutMinutes: z.number().min(5).max(480).optional(),
+    maxConcurrentSessions: z.number().min(1).max(10).optional(),
+    requireReauthForSensitive: z.boolean().optional(),
+    mfaRequiredForHierarchy: z.number().min(20).max(100).optional(),
+  });
+
   app.put("/api/security/policy", async (req, res) => {
     try {
       if (!await requireSuperAdmin(req, res)) return;
@@ -367,7 +383,15 @@ export function registerSecurityRoutes(app: Express) {
       const tenantId = requireTenantId(req, res);
       if (!tenantId) return;
 
-      const policy = await securityPolicyService.createOrUpdateSecurityPolicy(tenantId, req.body);
+      const parseResult = securityPolicyUpdateSchema.safeParse(req.body);
+      if (!parseResult.success) {
+        return res.status(400).json({ 
+          error: "Invalid policy data", 
+          details: parseResult.error.errors 
+        });
+      }
+
+      const policy = await securityPolicyService.createOrUpdateSecurityPolicy(tenantId, parseResult.data);
 
       const ctx = auditService.extractAuditContext(req);
       await auditService.logAuditEvent({
@@ -378,7 +402,7 @@ export function registerSecurityRoutes(app: Express) {
         resourceId: policy.id,
         action: "update",
         description: "Security policy updated",
-        newValue: req.body,
+        newValue: parseResult.data,
       });
 
       res.json(policy);
@@ -405,6 +429,19 @@ export function registerSecurityRoutes(app: Express) {
     }
   });
 
+  const validResources = ["cases", "hearings", "documents", "lawyers", "users", "roles", "departments", "regions", "cities", "alerts", "collaterals", "expenses", "recoveries"];
+  const validActions = ["create", "read", "update", "delete", "approve", "export"];
+
+  const sodRuleCreateSchema = z.object({
+    name: z.string().min(3).max(100),
+    description: z.string().max(500).optional(),
+    permission1Resource: z.enum(validResources as [string, ...string[]]),
+    permission1Action: z.enum(validActions as [string, ...string[]]),
+    permission2Resource: z.enum(validResources as [string, ...string[]]),
+    permission2Action: z.enum(validActions as [string, ...string[]]),
+    severity: z.enum(["low", "medium", "high", "critical"]).optional(),
+  });
+
   app.post("/api/security/sod/rules", async (req, res) => {
     try {
       if (!await requireSuperAdmin(req, res)) return;
@@ -412,9 +449,17 @@ export function registerSecurityRoutes(app: Express) {
       const tenantId = requireTenantId(req, res);
       if (!tenantId) return;
 
+      const parseResult = sodRuleCreateSchema.safeParse(req.body);
+      if (!parseResult.success) {
+        return res.status(400).json({ 
+          error: "Invalid SoD rule data", 
+          details: parseResult.error.errors 
+        });
+      }
+
       const rule = await securityPolicyService.createSodRule({
         tenantId,
-        ...req.body,
+        ...parseResult.data,
       });
 
       res.status(201).json(rule);
@@ -580,16 +625,21 @@ export function registerSecurityRoutes(app: Express) {
     try {
       if (!await requireSuperAdmin(req, res)) return;
 
-      const { username } = req.query;
-      if (!username) {
-        return res.status(400).json({ error: "Username is required" });
-      }
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
 
-      const lockout = await securityPolicyService.getActiveLockout(username as string);
-      res.json(lockout);
+      const { username } = req.query;
+      
+      if (username) {
+        const lockout = await securityPolicyService.getActiveLockout(username as string);
+        res.json(lockout ? [lockout] : []);
+      } else {
+        const lockouts = await securityPolicyService.getActiveLockouts(tenantId);
+        res.json(lockouts);
+      }
     } catch (error) {
-      console.error("Error fetching lockout:", error);
-      res.status(500).json({ error: "Failed to fetch lockout" });
+      console.error("Error fetching lockouts:", error);
+      res.status(500).json({ error: "Failed to fetch lockouts" });
     }
   });
 

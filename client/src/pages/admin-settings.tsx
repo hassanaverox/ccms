@@ -1758,6 +1758,17 @@ function StorageSettingsTab() {
 function SecurityTab() {
   const { toast } = useToast();
   const [activeSubTab, setActiveSubTab] = useState("dashboard");
+  const [isEditingPolicy, setIsEditingPolicy] = useState(false);
+  const [policyForm, setPolicyForm] = useState<any>(null);
+  const [showSodDialog, setShowSodDialog] = useState(false);
+  const [sodForm, setSodForm] = useState({
+    name: "",
+    description: "",
+    permission1Resource: "",
+    permission1Action: "",
+    permission2Resource: "",
+    permission2Action: "",
+  });
 
   const { data: auditLogsData, isLoading: logsLoading } = useQuery<{ logs: any[]; total: number }>({
     queryKey: ["/api/security/audit-logs"],
@@ -1773,11 +1784,14 @@ function SecurityTab() {
 
   const { data: securityPolicy } = useQuery<any>({
     queryKey: ["/api/security/policy"],
-    enabled: activeSubTab === "policy",
   });
 
   const { data: sodRules = [] } = useQuery<any[]>({
     queryKey: ["/api/security/sod/rules"],
+  });
+
+  const { data: sodViolations = [] } = useQuery<any[]>({
+    queryKey: ["/api/security/sod/violations"],
     enabled: activeSubTab === "sod",
   });
 
@@ -1791,13 +1805,83 @@ function SecurityTab() {
     enabled: activeSubTab === "dashboard",
   });
 
+  const { data: sessionStats } = useQuery<any>({
+    queryKey: ["/api/security/sessions/stats"],
+    enabled: activeSubTab === "sessions",
+  });
+
+  const { data: userSessions = [] } = useQuery<any[]>({
+    queryKey: ["/api/security/sessions"],
+    enabled: activeSubTab === "sessions",
+  });
+
+  const validateAndNormalizePolicy = (form: any) => {
+    return {
+      passwordMinLength: Math.max(8, Math.min(32, parseInt(form.passwordMinLength) || 12)),
+      passwordRequireUppercase: Boolean(form.passwordRequireUppercase),
+      passwordRequireLowercase: Boolean(form.passwordRequireLowercase),
+      passwordRequireNumbers: Boolean(form.passwordRequireNumbers),
+      passwordRequireSpecial: Boolean(form.passwordRequireSpecial),
+      passwordHistoryCount: Math.max(0, Math.min(24, parseInt(form.passwordHistoryCount) || 5)),
+      passwordExpiryDays: Math.max(0, Math.min(365, parseInt(form.passwordExpiryDays) || 90)),
+      maxFailedLoginAttempts: Math.max(3, Math.min(10, parseInt(form.maxFailedLoginAttempts) || 5)),
+      lockoutDurationMinutes: Math.max(5, Math.min(60, parseInt(form.lockoutDurationMinutes) || 15)),
+      sessionTimeoutMinutes: Math.max(5, Math.min(480, parseInt(form.sessionTimeoutMinutes) || 30)),
+      maxConcurrentSessions: Math.max(1, Math.min(10, parseInt(form.maxConcurrentSessions) || 3)),
+      requireReauthForSensitive: Boolean(form.requireReauthForSensitive),
+      mfaRequiredForHierarchy: parseInt(form.mfaRequiredForHierarchy) || 80,
+    };
+  };
+
+  const updatePolicyMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const validatedData = validateAndNormalizePolicy(data);
+      return apiRequest("PUT", "/api/security/policy", validatedData);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/security/policy"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/security/dashboard"] });
+      setIsEditingPolicy(false);
+      toast({ title: "Security policy updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update security policy", variant: "destructive" });
+    },
+  });
+
+  const createSodRuleMutation = useMutation({
+    mutationFn: async (data: any) => apiRequest("POST", "/api/security/sod/rules", data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/security/sod/rules"] });
+      setShowSodDialog(false);
+      setSodForm({ name: "", description: "", permission1Resource: "", permission1Action: "", permission2Resource: "", permission2Action: "" });
+      toast({ title: "SoD rule created successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to create SoD rule", variant: "destructive" });
+    },
+  });
+
+  const terminateSessionMutation = useMutation({
+    mutationFn: async (sessionId: string) => apiRequest("DELETE", `/api/security/sessions/${sessionId}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/security/sessions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/security/sessions/stats"] });
+      toast({ title: "Session terminated" });
+    },
+  });
+
   const unlockMutation = useMutation({
-    mutationFn: async (userId: string) => apiRequest("DELETE", `/api/security/lockouts/${userId}`),
+    mutationFn: async (lockoutId: string) => apiRequest("POST", `/api/security/lockouts/${lockoutId}/unlock`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/security/lockouts"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/security/dashboard"] });
       toast({ title: "Account unlocked successfully" });
     },
   });
+
+  const resources = ["cases", "hearings", "documents", "lawyers", "users", "roles", "departments", "regions", "cities", "alerts", "collaterals", "expenses", "recoveries"];
+  const actions = ["create", "read", "update", "delete", "approve", "export"];
 
   const formatDate = (dateStr: string) => {
     if (!dateStr) return "-";
@@ -1853,6 +1937,10 @@ function SecurityTab() {
               <TabsTrigger value="sod" data-testid="tab-sod">
                 <FileCheck className="h-4 w-4 mr-1" />
                 SoD Rules
+              </TabsTrigger>
+              <TabsTrigger value="sessions" data-testid="tab-sessions">
+                <Users className="h-4 w-4 mr-1" />
+                Sessions
               </TabsTrigger>
               <TabsTrigger value="lockouts" data-testid="tab-lockouts">
                 <Ban className="h-4 w-4 mr-1" />
@@ -2040,8 +2128,47 @@ function SecurityTab() {
 
             <TabsContent value="policy">
               <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Security Policies</CardTitle>
+                <CardHeader className="flex flex-row items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-lg">Security Policies</CardTitle>
+                    <CardDescription>Configure password, session, lockout, and MFA requirements</CardDescription>
+                  </div>
+                  {!isEditingPolicy ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        if (securityPolicy) {
+                          setPolicyForm({ ...securityPolicy });
+                          setIsEditingPolicy(true);
+                        }
+                      }}
+                      disabled={!securityPolicy}
+                      data-testid="button-edit-policy"
+                    >
+                      <Edit className="h-4 w-4 mr-2" />
+                      Edit Policies
+                    </Button>
+                  ) : (
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setIsEditingPolicy(false)}
+                        data-testid="button-cancel-policy"
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={() => updatePolicyMutation.mutate(policyForm)}
+                        disabled={updatePolicyMutation.isPending}
+                        data-testid="button-save-policy"
+                      >
+                        {updatePolicyMutation.isPending ? "Saving..." : "Save Changes"}
+                      </Button>
+                    </div>
+                  )}
                 </CardHeader>
                 <CardContent>
                   {securityPolicy ? (
@@ -2052,36 +2179,106 @@ function SecurityTab() {
                             <Key className="h-4 w-4" />
                             Password Policy
                           </h4>
-                          <div className="space-y-2 text-sm">
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Minimum Length</span>
-                              <span>{securityPolicy.passwordMinLength} characters</span>
+                          {isEditingPolicy && policyForm ? (
+                            <div className="space-y-3">
+                              <div className="space-y-1">
+                                <Label className="text-sm">Minimum Length</Label>
+                                <Input
+                                  type="number"
+                                  min={8}
+                                  max={32}
+                                  value={policyForm.passwordMinLength || 12}
+                                  onChange={(e) => setPolicyForm({ ...policyForm, passwordMinLength: parseInt(e.target.value) })}
+                                  data-testid="input-password-min-length"
+                                />
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <Label className="text-sm">Require Uppercase</Label>
+                                <Switch
+                                  checked={policyForm.passwordRequireUppercase}
+                                  onCheckedChange={(v) => setPolicyForm({ ...policyForm, passwordRequireUppercase: v })}
+                                  data-testid="switch-require-uppercase"
+                                />
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <Label className="text-sm">Require Lowercase</Label>
+                                <Switch
+                                  checked={policyForm.passwordRequireLowercase}
+                                  onCheckedChange={(v) => setPolicyForm({ ...policyForm, passwordRequireLowercase: v })}
+                                  data-testid="switch-require-lowercase"
+                                />
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <Label className="text-sm">Require Numbers</Label>
+                                <Switch
+                                  checked={policyForm.passwordRequireNumbers}
+                                  onCheckedChange={(v) => setPolicyForm({ ...policyForm, passwordRequireNumbers: v })}
+                                  data-testid="switch-require-numbers"
+                                />
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <Label className="text-sm">Require Special Chars</Label>
+                                <Switch
+                                  checked={policyForm.passwordRequireSpecial}
+                                  onCheckedChange={(v) => setPolicyForm({ ...policyForm, passwordRequireSpecial: v })}
+                                  data-testid="switch-require-special"
+                                />
+                              </div>
+                              <div className="space-y-1">
+                                <Label className="text-sm">Password History Count</Label>
+                                <Input
+                                  type="number"
+                                  min={0}
+                                  max={24}
+                                  value={policyForm.passwordHistoryCount || 5}
+                                  onChange={(e) => setPolicyForm({ ...policyForm, passwordHistoryCount: parseInt(e.target.value) })}
+                                  data-testid="input-password-history"
+                                />
+                              </div>
+                              <div className="space-y-1">
+                                <Label className="text-sm">Password Expiry (days)</Label>
+                                <Input
+                                  type="number"
+                                  min={0}
+                                  max={365}
+                                  value={policyForm.passwordExpiryDays || 90}
+                                  onChange={(e) => setPolicyForm({ ...policyForm, passwordExpiryDays: parseInt(e.target.value) })}
+                                  data-testid="input-password-expiry"
+                                />
+                              </div>
                             </div>
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Require Uppercase</span>
-                              <span>{securityPolicy.passwordRequireUppercase ? "Yes" : "No"}</span>
+                          ) : (
+                            <div className="space-y-2 text-sm">
+                              <div className="flex justify-between">
+                                <span className="text-muted-foreground">Minimum Length</span>
+                                <span>{securityPolicy.passwordMinLength} characters</span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-muted-foreground">Require Uppercase</span>
+                                <span>{securityPolicy.passwordRequireUppercase ? "Yes" : "No"}</span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-muted-foreground">Require Lowercase</span>
+                                <span>{securityPolicy.passwordRequireLowercase ? "Yes" : "No"}</span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-muted-foreground">Require Numbers</span>
+                                <span>{securityPolicy.passwordRequireNumbers ? "Yes" : "No"}</span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-muted-foreground">Require Special Chars</span>
+                                <span>{securityPolicy.passwordRequireSpecial ? "Yes" : "No"}</span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-muted-foreground">Password History</span>
+                                <span>{securityPolicy.passwordHistoryCount} passwords</span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-muted-foreground">Expiry Days</span>
+                                <span>{securityPolicy.passwordExpiryDays} days</span>
+                              </div>
                             </div>
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Require Lowercase</span>
-                              <span>{securityPolicy.passwordRequireLowercase ? "Yes" : "No"}</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Require Numbers</span>
-                              <span>{securityPolicy.passwordRequireNumbers ? "Yes" : "No"}</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Require Special Chars</span>
-                              <span>{securityPolicy.passwordRequireSpecial ? "Yes" : "No"}</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Password History</span>
-                              <span>{securityPolicy.passwordHistoryCount} passwords</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Expiry Days</span>
-                              <span>{securityPolicy.passwordExpiryDays} days</span>
-                            </div>
-                          </div>
+                          )}
                         </div>
 
                         <div className="p-4 border rounded-lg space-y-3">
@@ -2089,16 +2286,43 @@ function SecurityTab() {
                             <Ban className="h-4 w-4" />
                             Lockout Policy
                           </h4>
-                          <div className="space-y-2 text-sm">
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Max Failed Attempts</span>
-                              <span>{securityPolicy.maxFailedLoginAttempts} attempts</span>
+                          {isEditingPolicy && policyForm ? (
+                            <div className="space-y-3">
+                              <div className="space-y-1">
+                                <Label className="text-sm">Max Failed Attempts</Label>
+                                <Input
+                                  type="number"
+                                  min={3}
+                                  max={10}
+                                  value={policyForm.maxFailedLoginAttempts || 5}
+                                  onChange={(e) => setPolicyForm({ ...policyForm, maxFailedLoginAttempts: parseInt(e.target.value) })}
+                                  data-testid="input-max-failed-attempts"
+                                />
+                              </div>
+                              <div className="space-y-1">
+                                <Label className="text-sm">Lockout Duration (minutes)</Label>
+                                <Input
+                                  type="number"
+                                  min={5}
+                                  max={60}
+                                  value={policyForm.lockoutDurationMinutes || 15}
+                                  onChange={(e) => setPolicyForm({ ...policyForm, lockoutDurationMinutes: parseInt(e.target.value) })}
+                                  data-testid="input-lockout-duration"
+                                />
+                              </div>
                             </div>
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Lockout Duration</span>
-                              <span>{securityPolicy.lockoutDurationMinutes} minutes</span>
+                          ) : (
+                            <div className="space-y-2 text-sm">
+                              <div className="flex justify-between">
+                                <span className="text-muted-foreground">Max Failed Attempts</span>
+                                <span>{securityPolicy.maxFailedLoginAttempts} attempts</span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-muted-foreground">Lockout Duration</span>
+                                <span>{securityPolicy.lockoutDurationMinutes} minutes</span>
+                              </div>
                             </div>
-                          </div>
+                          )}
                         </div>
 
                         <div className="p-4 border rounded-lg space-y-3">
@@ -2106,20 +2330,55 @@ function SecurityTab() {
                             <Activity className="h-4 w-4" />
                             Session Policy
                           </h4>
-                          <div className="space-y-2 text-sm">
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Session Timeout</span>
-                              <span>{securityPolicy.sessionTimeoutMinutes} minutes</span>
+                          {isEditingPolicy && policyForm ? (
+                            <div className="space-y-3">
+                              <div className="space-y-1">
+                                <Label className="text-sm">Session Timeout (minutes)</Label>
+                                <Input
+                                  type="number"
+                                  min={5}
+                                  max={480}
+                                  value={policyForm.sessionTimeoutMinutes || 30}
+                                  onChange={(e) => setPolicyForm({ ...policyForm, sessionTimeoutMinutes: parseInt(e.target.value) })}
+                                  data-testid="input-session-timeout"
+                                />
+                              </div>
+                              <div className="space-y-1">
+                                <Label className="text-sm">Max Concurrent Sessions</Label>
+                                <Input
+                                  type="number"
+                                  min={1}
+                                  max={10}
+                                  value={policyForm.maxConcurrentSessions || 3}
+                                  onChange={(e) => setPolicyForm({ ...policyForm, maxConcurrentSessions: parseInt(e.target.value) })}
+                                  data-testid="input-max-sessions"
+                                />
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <Label className="text-sm">Re-auth for Sensitive Actions</Label>
+                                <Switch
+                                  checked={policyForm.requireReauthForSensitive}
+                                  onCheckedChange={(v) => setPolicyForm({ ...policyForm, requireReauthForSensitive: v })}
+                                  data-testid="switch-require-reauth"
+                                />
+                              </div>
                             </div>
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Max Concurrent Sessions</span>
-                              <span>{securityPolicy.maxConcurrentSessions} sessions</span>
+                          ) : (
+                            <div className="space-y-2 text-sm">
+                              <div className="flex justify-between">
+                                <span className="text-muted-foreground">Session Timeout</span>
+                                <span>{securityPolicy.sessionTimeoutMinutes} minutes</span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-muted-foreground">Max Concurrent Sessions</span>
+                                <span>{securityPolicy.maxConcurrentSessions} sessions</span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-muted-foreground">Require Re-auth for Sensitive</span>
+                                <span>{securityPolicy.requireReauthForSensitive ? "Yes" : "No"}</span>
+                              </div>
                             </div>
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">Require Re-auth for Sensitive</span>
-                              <span>{securityPolicy.requireReauthForSensitive ? "Yes" : "No"}</span>
-                            </div>
-                          </div>
+                          )}
                         </div>
 
                         <div className="p-4 border rounded-lg space-y-3">
@@ -2127,12 +2386,35 @@ function SecurityTab() {
                             <Smartphone className="h-4 w-4" />
                             MFA Policy
                           </h4>
-                          <div className="space-y-2 text-sm">
-                            <div className="flex justify-between">
-                              <span className="text-muted-foreground">MFA Required Hierarchy</span>
-                              <span>Level {securityPolicy.mfaRequiredForHierarchy}+</span>
+                          {isEditingPolicy && policyForm ? (
+                            <div className="space-y-3">
+                              <div className="space-y-1">
+                                <Label className="text-sm">MFA Required for Hierarchy Level</Label>
+                                <Select
+                                  value={String(policyForm.mfaRequiredForHierarchy || 80)}
+                                  onValueChange={(v) => setPolicyForm({ ...policyForm, mfaRequiredForHierarchy: parseInt(v) })}
+                                >
+                                  <SelectTrigger data-testid="select-mfa-hierarchy">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="100">Super Admin only (100)</SelectItem>
+                                    <SelectItem value="80">Admin+ (80+)</SelectItem>
+                                    <SelectItem value="60">Manager+ (60+)</SelectItem>
+                                    <SelectItem value="40">Supervisor+ (40+)</SelectItem>
+                                    <SelectItem value="20">All Users (20+)</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              </div>
                             </div>
-                          </div>
+                          ) : (
+                            <div className="space-y-2 text-sm">
+                              <div className="flex justify-between">
+                                <span className="text-muted-foreground">MFA Required Hierarchy</span>
+                                <span>Level {securityPolicy.mfaRequiredForHierarchy}+</span>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -2145,15 +2427,30 @@ function SecurityTab() {
 
             <TabsContent value="sod">
               <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Segregation of Duties Rules</CardTitle>
-                  <CardDescription>
-                    Rules to prevent conflicting permissions being assigned to the same user
-                  </CardDescription>
+                <CardHeader className="flex flex-row items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-lg">Segregation of Duties Rules</CardTitle>
+                    <CardDescription>
+                      Rules to prevent conflicting permissions being assigned to the same user
+                    </CardDescription>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowSodDialog(true)}
+                    data-testid="button-add-sod-rule"
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add Rule
+                  </Button>
                 </CardHeader>
                 <CardContent>
                   {sodRules.length === 0 ? (
-                    <div className="text-center py-8 text-muted-foreground">No SoD rules defined</div>
+                    <div className="text-center py-8 text-muted-foreground">
+                      <FileCheck className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                      <p>No SoD rules defined</p>
+                      <p className="text-sm mt-2">Create rules to enforce segregation of duties</p>
+                    </div>
                   ) : (
                     <Table>
                       <TableHeader>
@@ -2192,6 +2489,232 @@ function SecurityTab() {
                       </TableBody>
                     </Table>
                   )}
+
+                  {sodViolations.length > 0 && (
+                    <div className="mt-6">
+                      <h4 className="font-medium flex items-center gap-2 mb-3">
+                        <AlertTriangle className="h-4 w-4 text-destructive" />
+                        Active SoD Violations ({sodViolations.length})
+                      </h4>
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>User</TableHead>
+                            <TableHead>Rule</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead>Detected</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {sodViolations.map((v: any) => (
+                            <TableRow key={v.id}>
+                              <TableCell>{v.username || v.userId}</TableCell>
+                              <TableCell>{v.ruleName}</TableCell>
+                              <TableCell>
+                                <Badge variant="destructive">{v.status}</Badge>
+                              </TableCell>
+                              <TableCell>{formatDate(v.detectedAt)}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Dialog open={showSodDialog} onOpenChange={setShowSodDialog}>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Create Segregation of Duties Rule</DialogTitle>
+                  </DialogHeader>
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <Label>Rule Name</Label>
+                      <Input
+                        value={sodForm.name}
+                        onChange={(e) => setSodForm({ ...sodForm, name: e.target.value })}
+                        placeholder="e.g., Case Approval Segregation"
+                        data-testid="input-sod-name"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Description</Label>
+                      <Input
+                        value={sodForm.description}
+                        onChange={(e) => setSodForm({ ...sodForm, description: e.target.value })}
+                        placeholder="Describe the purpose of this rule"
+                        data-testid="input-sod-description"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label>Permission 1 Resource</Label>
+                        <Select
+                          value={sodForm.permission1Resource}
+                          onValueChange={(v) => setSodForm({ ...sodForm, permission1Resource: v })}
+                        >
+                          <SelectTrigger data-testid="select-sod-resource1">
+                            <SelectValue placeholder="Select resource" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {resources.map((r) => (
+                              <SelectItem key={r} value={r}>{r}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Permission 1 Action</Label>
+                        <Select
+                          value={sodForm.permission1Action}
+                          onValueChange={(v) => setSodForm({ ...sodForm, permission1Action: v })}
+                        >
+                          <SelectTrigger data-testid="select-sod-action1">
+                            <SelectValue placeholder="Select action" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {actions.map((a) => (
+                              <SelectItem key={a} value={a}>{a}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label>Permission 2 Resource</Label>
+                        <Select
+                          value={sodForm.permission2Resource}
+                          onValueChange={(v) => setSodForm({ ...sodForm, permission2Resource: v })}
+                        >
+                          <SelectTrigger data-testid="select-sod-resource2">
+                            <SelectValue placeholder="Select resource" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {resources.map((r) => (
+                              <SelectItem key={r} value={r}>{r}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Permission 2 Action</Label>
+                        <Select
+                          value={sodForm.permission2Action}
+                          onValueChange={(v) => setSodForm({ ...sodForm, permission2Action: v })}
+                        >
+                          <SelectTrigger data-testid="select-sod-action2">
+                            <SelectValue placeholder="Select action" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {actions.map((a) => (
+                              <SelectItem key={a} value={a}>{a}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                  </div>
+                  <DialogFooter>
+                    <Button
+                      variant="outline"
+                      onClick={() => setShowSodDialog(false)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      onClick={() => createSodRuleMutation.mutate(sodForm)}
+                      disabled={createSodRuleMutation.isPending || !sodForm.name || !sodForm.permission1Resource || !sodForm.permission1Action || !sodForm.permission2Resource || !sodForm.permission2Action}
+                      data-testid="button-create-sod-rule"
+                    >
+                      {createSodRuleMutation.isPending ? "Creating..." : "Create Rule"}
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+            </TabsContent>
+
+            <TabsContent value="sessions">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">Session Management</CardTitle>
+                  <CardDescription>View and manage active sessions across the organization</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {sessionStats && (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                      <Card>
+                        <CardContent className="pt-4">
+                          <div className="text-2xl font-bold">{sessionStats.activeSessions || 0}</div>
+                          <p className="text-sm text-muted-foreground">Active Sessions</p>
+                        </CardContent>
+                      </Card>
+                      <Card>
+                        <CardContent className="pt-4">
+                          <div className="text-2xl font-bold">{sessionStats.uniqueUsers || 0}</div>
+                          <p className="text-sm text-muted-foreground">Unique Users Online</p>
+                        </CardContent>
+                      </Card>
+                      <Card>
+                        <CardContent className="pt-4">
+                          <div className="text-2xl font-bold">{sessionStats.avgSessionDuration || "N/A"}</div>
+                          <p className="text-sm text-muted-foreground">Avg Session Duration</p>
+                        </CardContent>
+                      </Card>
+                    </div>
+                  )}
+
+                  <h4 className="font-medium mb-3">Your Active Sessions</h4>
+                  {userSessions.length === 0 ? (
+                    <div className="text-center py-8 text-muted-foreground">No active sessions</div>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Device</TableHead>
+                          <TableHead>IP Address</TableHead>
+                          <TableHead>Last Activity</TableHead>
+                          <TableHead>MFA Verified</TableHead>
+                          <TableHead>Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {userSessions.map((session: any) => (
+                          <TableRow key={session.id}>
+                            <TableCell>
+                              <div className="flex items-center gap-2">
+                                {session.isCurrent && (
+                                  <Badge variant="default" className="text-xs">Current</Badge>
+                                )}
+                                <span className="text-sm">{session.deviceType || "Unknown"}</span>
+                              </div>
+                            </TableCell>
+                            <TableCell className="font-mono text-sm">{session.ipAddress || "-"}</TableCell>
+                            <TableCell>{formatDate(session.lastActivityAt)}</TableCell>
+                            <TableCell>
+                              <Badge variant={session.mfaVerified ? "default" : "secondary"}>
+                                {session.mfaVerified ? "Yes" : "No"}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              {!session.isCurrent && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => terminateSessionMutation.mutate(session.id)}
+                                  disabled={terminateSessionMutation.isPending}
+                                  data-testid={`button-terminate-session-${session.id}`}
+                                >
+                                  Terminate
+                                </Button>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
                 </CardContent>
               </Card>
             </TabsContent>
@@ -2207,7 +2730,9 @@ function SecurityTab() {
                 <CardContent>
                   {lockouts.length === 0 ? (
                     <div className="text-center py-8 text-muted-foreground">
-                      No active lockouts
+                      <Lock className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                      <p>No active lockouts</p>
+                      <p className="text-sm mt-2">Accounts locked due to failed logins will appear here</p>
                     </div>
                   ) : (
                     <Table>
@@ -2225,15 +2750,15 @@ function SecurityTab() {
                           <TableRow key={lockout.id}>
                             <TableCell className="font-medium">{lockout.username || lockout.userId}</TableCell>
                             <TableCell>{formatDate(lockout.lockedAt)}</TableCell>
-                            <TableCell>{formatDate(lockout.expiresAt)}</TableCell>
+                            <TableCell>{formatDate(lockout.lockedUntil)}</TableCell>
                             <TableCell>{lockout.failedAttempts}</TableCell>
                             <TableCell>
                               <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={() => unlockMutation.mutate(lockout.userId)}
+                                onClick={() => unlockMutation.mutate(lockout.id)}
                                 disabled={unlockMutation.isPending}
-                                data-testid={`button-unlock-${lockout.userId}`}
+                                data-testid={`button-unlock-${lockout.id}`}
                               >
                                 Unlock
                               </Button>

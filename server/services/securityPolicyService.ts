@@ -234,7 +234,7 @@ export async function unlockAccount(
   return true;
 }
 
-export async function getActiveLockouts(tenantId: string): Promise<(schema.AccountLockout & { user?: { tenantId: string | null } })[]> {
+export async function getActiveLockouts(tenantId: string): Promise<schema.AccountLockout[]> {
   const lockouts = await db
     .select({
       lockout: schema.accountLockouts,
@@ -258,7 +258,10 @@ export async function getActiveLockouts(tenantId: string): Promise<(schema.Accou
         .set({ isActive: false })
         .where(eq(schema.accountLockouts.id, lockout.id));
     } else {
-      activeLockouts.push(lockout);
+      activeLockouts.push({
+        ...lockout,
+        username: user?.username || lockout.username,
+      });
     }
   }
 
