@@ -25,7 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -1800,6 +1800,25 @@ function SecurityTab() {
     enabled: activeSubTab === "lockouts",
   });
 
+  const { data: siemWebhooks = [] } = useQuery<any[]>({
+    queryKey: ["/api/security/siem/webhooks"],
+    enabled: activeSubTab === "siem",
+  });
+
+  const [showSiemDialog, setShowSiemDialog] = useState(false);
+  const [editingSiemWebhook, setEditingSiemWebhook] = useState<any>(null);
+  const [siemForm, setSiemForm] = useState({
+    name: "",
+    description: "",
+    url: "",
+    authType: "none",
+    authHeader: "",
+    authValue: "",
+    format: "json",
+    severityFilter: "info",
+    isActive: true,
+  });
+
   const { data: dashboard } = useQuery<any>({
     queryKey: ["/api/security/dashboard"],
     enabled: activeSubTab === "dashboard",
@@ -1878,6 +1897,61 @@ function SecurityTab() {
       queryClient.invalidateQueries({ queryKey: ["/api/security/dashboard"] });
       toast({ title: "Account unlocked successfully" });
     },
+    onError: () => {
+      toast({ title: "Failed to unlock account", variant: "destructive" });
+    },
+  });
+
+  const createSiemWebhookMutation = useMutation({
+    mutationFn: async (data: any) => apiRequest("POST", "/api/security/siem/webhooks", data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/security/siem/webhooks"] });
+      setShowSiemDialog(false);
+      setSiemForm({ name: "", description: "", url: "", authType: "none", authHeader: "", authValue: "", format: "json", severityFilter: "info", isActive: true });
+      toast({ title: "SIEM webhook created successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to create SIEM webhook", variant: "destructive" });
+    },
+  });
+
+  const updateSiemWebhookMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: any }) => apiRequest("PUT", `/api/security/siem/webhooks/${id}`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/security/siem/webhooks"] });
+      setShowSiemDialog(false);
+      setEditingSiemWebhook(null);
+      toast({ title: "SIEM webhook updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update SIEM webhook", variant: "destructive" });
+    },
+  });
+
+  const deleteSiemWebhookMutation = useMutation({
+    mutationFn: async (id: string) => apiRequest("DELETE", `/api/security/siem/webhooks/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/security/siem/webhooks"] });
+      toast({ title: "SIEM webhook deleted successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to delete SIEM webhook", variant: "destructive" });
+    },
+  });
+
+  const testSiemWebhookMutation = useMutation({
+    mutationFn: async (id: string) => apiRequest("POST", `/api/security/siem/webhooks/${id}/test`),
+    onSuccess: (data: any) => {
+      if (data.success) {
+        toast({ title: `Test successful (${data.responseTime}ms)` });
+      } else {
+        toast({ title: "Webhook test failed", description: data.message || "Could not connect to the SIEM endpoint", variant: "destructive" });
+      }
+      queryClient.invalidateQueries({ queryKey: ["/api/security/siem/webhooks"] });
+    },
+    onError: () => {
+      toast({ title: "Failed to test webhook", variant: "destructive" });
+    },
   });
 
   const resources = ["cases", "hearings", "documents", "lawyers", "users", "roles", "departments", "regions", "cities", "alerts", "collaterals", "expenses", "recoveries"];
@@ -1945,6 +2019,10 @@ function SecurityTab() {
               <TabsTrigger value="lockouts" data-testid="tab-lockouts">
                 <Ban className="h-4 w-4 mr-1" />
                 Lockouts
+              </TabsTrigger>
+              <TabsTrigger value="siem" data-testid="tab-siem">
+                <Activity className="h-4 w-4 mr-1" />
+                SIEM Integration
               </TabsTrigger>
             </TabsList>
 
@@ -2770,6 +2848,286 @@ function SecurityTab() {
                   )}
                 </CardContent>
               </Card>
+            </TabsContent>
+
+            <TabsContent value="siem">
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between gap-4">
+                  <div>
+                    <CardTitle className="text-lg">SIEM Integration</CardTitle>
+                    <CardDescription>
+                      Configure webhooks to forward security events to your SIEM solution (Splunk, QRadar, Sentinel, etc.)
+                    </CardDescription>
+                  </div>
+                  <Button
+                    onClick={() => {
+                      setEditingSiemWebhook(null);
+                      setSiemForm({ name: "", description: "", url: "", authType: "none", authHeader: "", authValue: "", format: "json", severityFilter: "info", isActive: true });
+                      setShowSiemDialog(true);
+                    }}
+                    data-testid="button-add-siem-webhook"
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add Webhook
+                  </Button>
+                </CardHeader>
+                <CardContent>
+                  <div className="mb-6 p-4 bg-muted rounded-lg">
+                    <h4 className="font-medium mb-2">Supported Export Formats</h4>
+                    <div className="grid grid-cols-3 gap-4 text-sm">
+                      <div className="flex items-center gap-2">
+                        <Badge variant="outline">JSON</Badge>
+                        <span className="text-muted-foreground">Native JSON format</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge variant="outline">CEF</Badge>
+                        <span className="text-muted-foreground">Common Event Format</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge variant="outline">Syslog</Badge>
+                        <span className="text-muted-foreground">RFC 5424 Syslog</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {siemWebhooks.length === 0 ? (
+                    <div className="text-center py-8 text-muted-foreground">
+                      <Activity className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                      <p>No SIEM webhooks configured</p>
+                      <p className="text-sm mt-2">Add a webhook to start forwarding security events to your SIEM</p>
+                    </div>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Name</TableHead>
+                          <TableHead>URL</TableHead>
+                          <TableHead>Format</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead>Last Delivery</TableHead>
+                          <TableHead>Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {siemWebhooks.map((webhook: any) => (
+                          <TableRow key={webhook.id}>
+                            <TableCell className="font-medium">{webhook.name}</TableCell>
+                            <TableCell className="max-w-xs truncate">{webhook.url}</TableCell>
+                            <TableCell>
+                              <Badge variant="outline">{(webhook.format || "json").toUpperCase()}</Badge>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant={webhook.isActive ? "default" : "secondary"}>
+                                {webhook.isActive ? "Active" : "Inactive"}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              {webhook.lastDeliveryAt ? (
+                                <div className="flex items-center gap-2">
+                                  {webhook.lastDeliveryStatus === "success" ? (
+                                    <FileCheck className="h-4 w-4 text-green-500" />
+                                  ) : (
+                                    <AlertTriangle className="h-4 w-4 text-red-500" />
+                                  )}
+                                  <span className="text-sm">{formatDate(webhook.lastDeliveryAt)}</span>
+                                </div>
+                              ) : (
+                                <span className="text-muted-foreground text-sm">Never</span>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex gap-2">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => testSiemWebhookMutation.mutate(webhook.id)}
+                                  disabled={testSiemWebhookMutation.isPending}
+                                  data-testid={`button-test-siem-${webhook.id}`}
+                                >
+                                  Test
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => {
+                                    setEditingSiemWebhook(webhook);
+                                    setSiemForm({
+                                      name: webhook.name,
+                                      description: webhook.description || "",
+                                      url: webhook.url,
+                                      authType: webhook.authType || "none",
+                                      authHeader: webhook.authHeader || "",
+                                      authValue: "",
+                                      format: webhook.format || "json",
+                                      severityFilter: webhook.severityFilter || "info",
+                                      isActive: webhook.isActive,
+                                    });
+                                    setShowSiemDialog(true);
+                                  }}
+                                  data-testid={`button-edit-siem-${webhook.id}`}
+                                >
+                                  <Edit className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => deleteSiemWebhookMutation.mutate(webhook.id)}
+                                  disabled={deleteSiemWebhookMutation.isPending}
+                                  data-testid={`button-delete-siem-${webhook.id}`}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Dialog open={showSiemDialog} onOpenChange={setShowSiemDialog}>
+                <DialogContent className="max-w-lg">
+                  <DialogHeader>
+                    <DialogTitle>{editingSiemWebhook ? "Edit SIEM Webhook" : "Add SIEM Webhook"}</DialogTitle>
+                    <DialogDescription>
+                      Configure a webhook to forward security events to your SIEM solution
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <Label>Webhook Name</Label>
+                      <Input
+                        value={siemForm.name}
+                        onChange={(e) => setSiemForm(f => ({ ...f, name: e.target.value }))}
+                        placeholder="e.g., Splunk Production"
+                        data-testid="input-siem-name"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Description</Label>
+                      <Input
+                        value={siemForm.description}
+                        onChange={(e) => setSiemForm(f => ({ ...f, description: e.target.value }))}
+                        placeholder="Optional description"
+                        data-testid="input-siem-description"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Webhook URL</Label>
+                      <Input
+                        value={siemForm.url}
+                        onChange={(e) => setSiemForm(f => ({ ...f, url: e.target.value }))}
+                        placeholder="https://your-siem.example.com/api/events"
+                        data-testid="input-siem-url"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label>Format</Label>
+                        <Select value={siemForm.format} onValueChange={(v) => setSiemForm(f => ({ ...f, format: v }))}>
+                          <SelectTrigger data-testid="select-siem-format">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="json">JSON</SelectItem>
+                            <SelectItem value="cef">CEF (Common Event Format)</SelectItem>
+                            <SelectItem value="syslog">Syslog (RFC 5424)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Min Severity</Label>
+                        <Select value={siemForm.severityFilter} onValueChange={(v) => setSiemForm(f => ({ ...f, severityFilter: v }))}>
+                          <SelectTrigger data-testid="select-siem-severity">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="info">Info (All Events)</SelectItem>
+                            <SelectItem value="low">Low</SelectItem>
+                            <SelectItem value="medium">Medium</SelectItem>
+                            <SelectItem value="high">High</SelectItem>
+                            <SelectItem value="critical">Critical Only</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Authentication Type</Label>
+                      <Select value={siemForm.authType} onValueChange={(v) => setSiemForm(f => ({ ...f, authType: v }))}>
+                        <SelectTrigger data-testid="select-siem-auth-type">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">No Authentication</SelectItem>
+                          <SelectItem value="bearer">Bearer Token</SelectItem>
+                          <SelectItem value="basic">Basic Auth</SelectItem>
+                          <SelectItem value="api_key">API Key Header</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {siemForm.authType === "api_key" && (
+                      <div className="space-y-2">
+                        <Label>API Key Header Name</Label>
+                        <Input
+                          value={siemForm.authHeader}
+                          onChange={(e) => setSiemForm(f => ({ ...f, authHeader: e.target.value }))}
+                          placeholder="e.g., X-API-Key"
+                          data-testid="input-siem-auth-header"
+                        />
+                      </div>
+                    )}
+                    {siemForm.authType !== "none" && (
+                      <div className="space-y-2">
+                        <Label>{siemForm.authType === "bearer" ? "Bearer Token" : siemForm.authType === "basic" ? "Base64 Credentials" : "API Key Value"}</Label>
+                        <Input
+                          type="password"
+                          value={siemForm.authValue}
+                          onChange={(e) => setSiemForm(f => ({ ...f, authValue: e.target.value }))}
+                          placeholder={editingSiemWebhook ? "Leave blank to keep existing" : "Enter value"}
+                          data-testid="input-siem-auth-value"
+                        />
+                      </div>
+                    )}
+                    <div className="flex items-center gap-2">
+                      <Switch
+                        checked={siemForm.isActive}
+                        onCheckedChange={(checked) => setSiemForm(f => ({ ...f, isActive: checked }))}
+                        data-testid="switch-siem-active"
+                      />
+                      <Label>Webhook Active</Label>
+                    </div>
+                  </div>
+                  <DialogFooter>
+                    <Button variant="outline" onClick={() => setShowSiemDialog(false)}>Cancel</Button>
+                    <Button
+                      onClick={() => {
+                        const data = {
+                          name: siemForm.name,
+                          description: siemForm.description || undefined,
+                          url: siemForm.url,
+                          authType: siemForm.authType,
+                          authHeader: siemForm.authType === "api_key" ? siemForm.authHeader : undefined,
+                          authValue: siemForm.authValue || undefined,
+                          format: siemForm.format,
+                          severityFilter: siemForm.severityFilter,
+                          isActive: siemForm.isActive,
+                        };
+                        if (editingSiemWebhook) {
+                          updateSiemWebhookMutation.mutate({ id: editingSiemWebhook.id, data });
+                        } else {
+                          createSiemWebhookMutation.mutate(data);
+                        }
+                      }}
+                      disabled={!siemForm.name || !siemForm.url || createSiemWebhookMutation.isPending || updateSiemWebhookMutation.isPending}
+                      data-testid="button-save-siem"
+                    >
+                      {editingSiemWebhook ? "Update Webhook" : "Create Webhook"}
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
             </TabsContent>
           </Tabs>
         </CardContent>

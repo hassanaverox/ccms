@@ -27,6 +27,21 @@ The application is built with a client-server architecture. The frontend is deve
 -   **Role-Based Access Control (RBAC)**: A granular access control system providing user, role, department, region, and city management. It includes 5 hierarchical system roles, permissions across 13 resources and 6 actions, and field-level visibility controls for sensitive data, with a super_admin bypass for full access.
 -   **Enhanced Search & Filtering**: Advanced search capabilities by case number, title, judge, lawyer, and account number, with dynamic filtering options based on various case attributes.
 -   **Email Service**: Integrated email notifications for various system events, including password resets and user/lawyer approval workflows, leveraging Nodemailer with configurable SMTP settings.
+-   **Security Management (Super Admin)**: Comprehensive security administration accessible via Admin Settings → Security:
+    - **Security Dashboard**: Real-time metrics for security events, failed logins, active lockouts, sessions
+    - **Audit Logs**: Complete audit trail with filtering and export capabilities
+    - **Security Events**: Track and acknowledge security-related events
+    - **Security Policies**: Configurable password policies, lockout settings, session management, MFA requirements
+    - **Segregation of Duties (SoD)**: Create and manage SoD rules to prevent conflicting permissions
+    - **Session Management**: View and terminate active user sessions
+    - **Account Lockouts**: View and unlock locked accounts
+    - **SIEM Integration**: Configure webhooks to forward security events to external SIEM solutions
+-   **SIEM Integration**: Enterprise-grade integration with Security Information and Event Management systems:
+    - **Webhook Configuration**: Create webhooks with custom authentication (Bearer, Basic, API Key)
+    - **Export Formats**: JSON, CEF (Common Event Format), Syslog (RFC 5424)
+    - **Severity Filtering**: Filter events by severity level before forwarding
+    - **Webhook Testing**: Test connectivity to SIEM endpoints
+    - **Delivery Tracking**: Monitor webhook delivery status and failures
 
 **UI/UX Design:**
 -   **Color Scheme**: Primary colors are based on Teal/Green (HSL 155 65% 28%).

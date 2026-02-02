@@ -1061,6 +1061,57 @@ export const complianceReports = pgTable("compliance_reports", {
 export type ComplianceReport = typeof complianceReports.$inferSelect;
 export type InsertComplianceReport = typeof complianceReports.$inferInsert;
 
+// SIEM Webhooks for Security Integration
+export const siemWebhooks = pgTable("siem_webhooks", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id),
+  name: text("name").notNull(),
+  description: text("description"),
+  // Webhook configuration
+  url: text("url").notNull(),
+  authType: text("auth_type").default("none"), // none, bearer, basic, api_key
+  authHeader: text("auth_header"), // Header name for api_key auth
+  authValue: text("auth_value"), // Encrypted auth token/key/credentials
+  // Format and filtering
+  format: text("format").default("json"), // json, cef, syslog
+  eventTypes: text("event_types"), // JSON array of event types to forward
+  severityFilter: text("severity_filter"), // Minimum severity: info, low, medium, high, critical
+  // Delivery settings
+  batchSize: integer("batch_size").default(100),
+  flushIntervalSeconds: integer("flush_interval_seconds").default(60),
+  retryAttempts: integer("retry_attempts").default(3),
+  timeoutSeconds: integer("timeout_seconds").default(30),
+  // Status tracking
+  isActive: boolean("is_active").default(true),
+  lastDeliveryAt: timestamp("last_delivery_at"),
+  lastDeliveryStatus: text("last_delivery_status"), // success, failed
+  failureCount: integer("failure_count").default(0),
+  lastError: text("last_error"),
+  // Metadata
+  createdBy: varchar("created_by").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export type SiemWebhook = typeof siemWebhooks.$inferSelect;
+export type InsertSiemWebhook = typeof siemWebhooks.$inferInsert;
+
+// SIEM Delivery Log for tracking webhook deliveries
+export const siemDeliveryLogs = pgTable("siem_delivery_logs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  webhookId: varchar("webhook_id").notNull().references(() => siemWebhooks.id),
+  eventsCount: integer("events_count").notNull(),
+  status: text("status").notNull(), // pending, success, failed
+  httpStatus: integer("http_status"),
+  responseTime: integer("response_time"), // milliseconds
+  errorMessage: text("error_message"),
+  retryCount: integer("retry_count").default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type SiemDeliveryLog = typeof siemDeliveryLogs.$inferSelect;
+export type InsertSiemDeliveryLog = typeof siemDeliveryLogs.$inferInsert;
+
 // Insert schemas for security tables
 export const insertAuditLogSchema = createInsertSchema(auditLogs).omit({ id: true, createdAt: true });
 export const insertSecurityEventSchema = createInsertSchema(securityEvents).omit({ id: true, createdAt: true });
@@ -1075,3 +1126,5 @@ export const insertSodRuleSchema = createInsertSchema(sodRules).omit({ id: true,
 export const insertSodViolationSchema = createInsertSchema(sodViolations).omit({ id: true, detectedAt: true });
 export const insertDataAccessLogSchema = createInsertSchema(dataAccessLogs).omit({ id: true, createdAt: true });
 export const insertComplianceReportSchema = createInsertSchema(complianceReports).omit({ id: true, createdAt: true });
+export const insertSiemWebhookSchema = createInsertSchema(siemWebhooks).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertSiemDeliveryLogSchema = createInsertSchema(siemDeliveryLogs).omit({ id: true, createdAt: true });

@@ -375,3 +375,192 @@ export async function exportAuditLogsForSIEM(params: {
     metadata: log.metadata ? JSON.parse(log.metadata) : null,
   }));
 }
+
+// ============================================================================
+// SIEM WEBHOOK MANAGEMENT
+// ============================================================================
+
+export async function getSiemWebhooks(tenantId: string): Promise<schema.SiemWebhook[]> {
+  return db
+    .select()
+    .from(schema.siemWebhooks)
+    .where(eq(schema.siemWebhooks.tenantId, tenantId))
+    .orderBy(desc(schema.siemWebhooks.createdAt));
+}
+
+export async function createSiemWebhook(data: Partial<schema.InsertSiemWebhook>): Promise<schema.SiemWebhook> {
+  const [webhook] = await db
+    .insert(schema.siemWebhooks)
+    .values(data as schema.InsertSiemWebhook)
+    .returning();
+  return webhook;
+}
+
+export async function updateSiemWebhook(
+  id: string,
+  tenantId: string,
+  updates: Partial<schema.InsertSiemWebhook>
+): Promise<schema.SiemWebhook | null> {
+  const [webhook] = await db
+    .update(schema.siemWebhooks)
+    .set({ ...updates, updatedAt: new Date() })
+    .where(and(eq(schema.siemWebhooks.id, id), eq(schema.siemWebhooks.tenantId, tenantId)))
+    .returning();
+  return webhook || null;
+}
+
+export async function deleteSiemWebhook(id: string, tenantId: string): Promise<boolean> {
+  const result = await db
+    .delete(schema.siemWebhooks)
+    .where(and(eq(schema.siemWebhooks.id, id), eq(schema.siemWebhooks.tenantId, tenantId)))
+    .returning();
+  return result.length > 0;
+}
+
+export async function testSiemWebhook(id: string, tenantId: string): Promise<{ success: boolean; message: string; responseTime?: number }> {
+  const [webhook] = await db
+    .select()
+    .from(schema.siemWebhooks)
+    .where(and(eq(schema.siemWebhooks.id, id), eq(schema.siemWebhooks.tenantId, tenantId)));
+
+  if (!webhook) {
+    return { success: false, message: "Webhook not found" };
+  }
+
+  try {
+    const testPayload = {
+      test: true,
+      timestamp: new Date().toISOString(),
+      source: "Averox Legal",
+      message: "SIEM webhook connectivity test",
+    };
+
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+
+    if (webhook.authType === "bearer" && webhook.authValue) {
+      headers["Authorization"] = `Bearer ${webhook.authValue}`;
+    } else if (webhook.authType === "basic" && webhook.authValue) {
+      headers["Authorization"] = `Basic ${webhook.authValue}`;
+    } else if (webhook.authType === "api_key" && webhook.authHeader && webhook.authValue) {
+      headers[webhook.authHeader] = webhook.authValue;
+    }
+
+    const startTime = Date.now();
+    const response = await fetch(webhook.url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(testPayload),
+      signal: AbortSignal.timeout((webhook.timeoutSeconds || 30) * 1000),
+    });
+    const responseTime = Date.now() - startTime;
+
+    await db
+      .update(schema.siemWebhooks)
+      .set({
+        lastDeliveryAt: new Date(),
+        lastDeliveryStatus: response.ok ? "success" : "failed",
+        lastError: response.ok ? null : `HTTP ${response.status}`,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.siemWebhooks.id, id));
+
+    return {
+      success: response.ok,
+      message: response.ok ? `Test successful (HTTP ${response.status})` : `Test failed (HTTP ${response.status})`,
+      responseTime,
+    };
+  } catch (error: any) {
+    await db
+      .update(schema.siemWebhooks)
+      .set({
+        lastDeliveryAt: new Date(),
+        lastDeliveryStatus: "failed",
+        lastError: error.message,
+        failureCount: sql`${schema.siemWebhooks.failureCount} + 1`,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.siemWebhooks.id, id));
+
+    return { success: false, message: error.message };
+  }
+}
+
+export async function getSiemDeliveryLogs(webhookId: string, limit: number = 50): Promise<schema.SiemDeliveryLog[]> {
+  return db
+    .select()
+    .from(schema.siemDeliveryLogs)
+    .where(eq(schema.siemDeliveryLogs.webhookId, webhookId))
+    .orderBy(desc(schema.siemDeliveryLogs.createdAt))
+    .limit(limit);
+}
+
+// ============================================================================
+// SIEM LOG FORMATS (CEF, Syslog)
+// ============================================================================
+
+export function formatLogAsCEF(log: any): string {
+  const severity = mapSeverityToCEF(log.severity);
+  const extension = [
+    `rt=${new Date(log.timestamp).getTime()}`,
+    `src=${log.ipAddress || "unknown"}`,
+    `suser=${log.username || log.userId || "unknown"}`,
+    `act=${log.action}`,
+    `msg=${(log.description || "").replace(/\|/g, "\\|")}`,
+    `cs1=${log.resource || ""}`,
+    `cs1Label=Resource`,
+    `cs2=${log.resourceId || ""}`,
+    `cs2Label=ResourceId`,
+    `outcome=${log.success ? "success" : "failure"}`,
+  ].join(" ");
+
+  return `CEF:0|Averox|Legal|1.0|${log.eventType}|${log.action}|${severity}|${extension}`;
+}
+
+function mapSeverityToCEF(severity: string): number {
+  const mapping: Record<string, number> = {
+    info: 1,
+    low: 3,
+    medium: 5,
+    high: 7,
+    critical: 10,
+  };
+  return mapping[severity] || 5;
+}
+
+export function formatLogAsSyslog(log: any): string {
+  const priority = mapSeverityToSyslog(log.severity);
+  const timestamp = new Date(log.timestamp).toISOString();
+  const hostname = "averox-legal";
+  const appName = "court-case-mgmt";
+  const msgId = log.eventId || crypto.randomUUID();
+  
+  const structuredData = [
+    `[averox@49152`,
+    `eventType="${log.eventType}"`,
+    `action="${log.action}"`,
+    `resource="${log.resource || ""}"`,
+    `resourceId="${log.resourceId || ""}"`,
+    `userId="${log.userId || ""}"`,
+    `username="${log.username || ""}"`,
+    `success="${log.success}"`,
+    `ipAddress="${log.ipAddress || ""}"`,
+    `]`,
+  ].join(" ");
+
+  return `<${priority}>1 ${timestamp} ${hostname} ${appName} - ${msgId} ${structuredData} ${log.description || ""}`;
+}
+
+function mapSeverityToSyslog(severity: string): number {
+  const facilityLocal0 = 16;
+  const severityMapping: Record<string, number> = {
+    critical: 2,
+    high: 3,
+    medium: 4,
+    low: 5,
+    info: 6,
+  };
+  const syslogSeverity = severityMapping[severity] || 6;
+  return facilityLocal0 * 8 + syslogSeverity;
+}

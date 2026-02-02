@@ -82,6 +82,8 @@ export function registerSecurityRoutes(app: Express) {
 
   app.get("/api/security/audit-logs/export", async (req, res) => {
     try {
+      if (!await requireSuperAdmin(req, res)) return;
+
       const tenantId = requireTenantId(req, res);
       if (!tenantId) return;
 
@@ -485,6 +487,8 @@ export function registerSecurityRoutes(app: Express) {
 
   app.post("/api/security/sod/violations/:id/acknowledge", async (req, res) => {
     try {
+      if (!await requireSuperAdmin(req, res)) return;
+
       const userId = requireUserId(req, res);
       if (!userId) return;
 
@@ -727,6 +731,230 @@ export function registerSecurityRoutes(app: Express) {
     } catch (error) {
       console.error("Error fetching security dashboard:", error);
       res.status(500).json({ error: "Failed to fetch security dashboard" });
+    }
+  });
+
+  // ============================================================================
+  // SIEM INTEGRATION - Webhook Management (Super Admin Only)
+  // ============================================================================
+
+  const siemWebhookSchema = z.object({
+    name: z.string().min(3).max(100),
+    description: z.string().max(500).optional(),
+    url: z.string().url(),
+    authType: z.enum(["none", "bearer", "basic", "api_key"]).optional(),
+    authHeader: z.string().max(100).optional(),
+    authValue: z.string().max(500).optional(),
+    format: z.enum(["json", "cef", "syslog"]).optional(),
+    eventTypes: z.array(z.string()).optional(),
+    severityFilter: z.enum(["info", "low", "medium", "high", "critical"]).optional(),
+    batchSize: z.number().min(1).max(1000).optional(),
+    flushIntervalSeconds: z.number().min(10).max(3600).optional(),
+    retryAttempts: z.number().min(0).max(10).optional(),
+    timeoutSeconds: z.number().min(5).max(120).optional(),
+    isActive: z.boolean().optional(),
+  });
+
+  app.get("/api/security/siem/webhooks", async (req, res) => {
+    try {
+      if (!await requireSuperAdmin(req, res)) return;
+
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+
+      const webhooks = await auditService.getSiemWebhooks(tenantId);
+      res.json(webhooks);
+    } catch (error) {
+      console.error("Error fetching SIEM webhooks:", error);
+      res.status(500).json({ error: "Failed to fetch SIEM webhooks" });
+    }
+  });
+
+  app.post("/api/security/siem/webhooks", async (req, res) => {
+    try {
+      if (!await requireSuperAdmin(req, res)) return;
+
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+
+      const userId = req.session?.userId;
+
+      const parseResult = siemWebhookSchema.safeParse(req.body);
+      if (!parseResult.success) {
+        return res.status(400).json({ 
+          error: "Invalid webhook data", 
+          details: parseResult.error.errors 
+        });
+      }
+
+      const { eventTypes, ...restData } = parseResult.data;
+      const webhook = await auditService.createSiemWebhook({
+        tenantId,
+        createdBy: userId,
+        eventTypes: eventTypes ? JSON.stringify(eventTypes) : null,
+        ...restData,
+      });
+
+      const ctx = auditService.extractAuditContext(req);
+      await auditService.logAuditEvent({
+        ctx,
+        eventType: "data_modification",
+        severity: "high",
+        resource: "siem_webhook",
+        resourceId: webhook.id,
+        action: "create",
+        description: `SIEM webhook '${parseResult.data.name}' created`,
+        newValue: { name: parseResult.data.name, url: parseResult.data.url },
+      });
+
+      res.status(201).json(webhook);
+    } catch (error) {
+      console.error("Error creating SIEM webhook:", error);
+      res.status(500).json({ error: "Failed to create SIEM webhook" });
+    }
+  });
+
+  app.put("/api/security/siem/webhooks/:id", async (req, res) => {
+    try {
+      if (!await requireSuperAdmin(req, res)) return;
+
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+
+      const parseResult = siemWebhookSchema.partial().safeParse(req.body);
+      if (!parseResult.success) {
+        return res.status(400).json({ 
+          error: "Invalid webhook data", 
+          details: parseResult.error.errors 
+        });
+      }
+
+      const updateData = {
+        ...parseResult.data,
+        eventTypes: parseResult.data.eventTypes ? JSON.stringify(parseResult.data.eventTypes) : undefined,
+      };
+
+      const webhook = await auditService.updateSiemWebhook(req.params.id, tenantId, updateData);
+      if (!webhook) {
+        return res.status(404).json({ error: "Webhook not found" });
+      }
+
+      const ctx = auditService.extractAuditContext(req);
+      await auditService.logAuditEvent({
+        ctx,
+        eventType: "data_modification",
+        severity: "high",
+        resource: "siem_webhook",
+        resourceId: req.params.id,
+        action: "update",
+        description: `SIEM webhook updated`,
+        newValue: parseResult.data,
+      });
+
+      res.json(webhook);
+    } catch (error) {
+      console.error("Error updating SIEM webhook:", error);
+      res.status(500).json({ error: "Failed to update SIEM webhook" });
+    }
+  });
+
+  app.delete("/api/security/siem/webhooks/:id", async (req, res) => {
+    try {
+      if (!await requireSuperAdmin(req, res)) return;
+
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+
+      const deleted = await auditService.deleteSiemWebhook(req.params.id, tenantId);
+      if (!deleted) {
+        return res.status(404).json({ error: "Webhook not found" });
+      }
+
+      const ctx = auditService.extractAuditContext(req);
+      await auditService.logAuditEvent({
+        ctx,
+        eventType: "data_modification",
+        severity: "high",
+        resource: "siem_webhook",
+        resourceId: req.params.id,
+        action: "delete",
+        description: "SIEM webhook deleted",
+      });
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting SIEM webhook:", error);
+      res.status(500).json({ error: "Failed to delete SIEM webhook" });
+    }
+  });
+
+  app.post("/api/security/siem/webhooks/:id/test", async (req, res) => {
+    try {
+      if (!await requireSuperAdmin(req, res)) return;
+
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+
+      const result = await auditService.testSiemWebhook(req.params.id, tenantId);
+      res.json(result);
+    } catch (error) {
+      console.error("Error testing SIEM webhook:", error);
+      res.status(500).json({ error: "Failed to test SIEM webhook" });
+    }
+  });
+
+  app.get("/api/security/siem/webhooks/:id/logs", async (req, res) => {
+    try {
+      if (!await requireSuperAdmin(req, res)) return;
+
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+
+      const { limit = "50" } = req.query;
+      const logs = await auditService.getSiemDeliveryLogs(req.params.id, parseInt(limit as string));
+      res.json(logs);
+    } catch (error) {
+      console.error("Error fetching SIEM delivery logs:", error);
+      res.status(500).json({ error: "Failed to fetch delivery logs" });
+    }
+  });
+
+  // Enhanced export with CEF and Syslog formats
+  app.get("/api/security/audit-logs/export/siem", async (req, res) => {
+    try {
+      if (!await requireSuperAdmin(req, res)) return;
+
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+
+      const { startDate, endDate, format = "json" } = req.query;
+
+      if (!startDate || !endDate) {
+        return res.status(400).json({ error: "Start date and end date are required" });
+      }
+
+      const logs = await auditService.exportAuditLogsForSIEM({
+        tenantId,
+        startDate: new Date(startDate as string),
+        endDate: new Date(endDate as string),
+      });
+
+      if (format === "cef") {
+        const cefLogs = logs.map(log => auditService.formatLogAsCEF(log));
+        res.setHeader("Content-Type", "text/plain");
+        res.setHeader("Content-Disposition", `attachment; filename=audit-logs-${Date.now()}.cef`);
+        res.send(cefLogs.join("\n"));
+      } else if (format === "syslog") {
+        const syslogLogs = logs.map(log => auditService.formatLogAsSyslog(log));
+        res.setHeader("Content-Type", "text/plain");
+        res.setHeader("Content-Disposition", `attachment; filename=audit-logs-${Date.now()}.log`);
+        res.send(syslogLogs.join("\n"));
+      } else {
+        res.json(logs);
+      }
+    } catch (error) {
+      console.error("Error exporting audit logs for SIEM:", error);
+      res.status(500).json({ error: "Failed to export audit logs" });
     }
   });
 }
