@@ -1,0 +1,26 @@
+Information Security Requirements:
+These guidelines should be treated as mandatory security criteria for evaluation, contracting, and onboarding.
+IS office always preferring on premise solution over cloud base option. 
+Strong data encryption must be implemented for data at rest and in transit.
+Clear data ownership, processing responsibility, and data residency arrangements must be defined.
+Integration with the Bank’s centralized IAM/SSO architecture is mandatory.
+Role-based access control (RBAC) must be enforced with segregation of duties (SoD).
+Multi-factor authentication (MFA) must be supported for privileged and sensitive roles.
+Access provisioning, modification, and revocation must be auditable and automated where possible.
+The solution must demonstrate alignment with applicable regulatory, legal, and compliance obligations (SBP regulations, and internal policies).
+Availability of audit logs, traceability, and compliance reporting is mandatory.
+Support for internal and external audits must be contractually ensured.
+Centralized security logging and monitoring capability must be available.
+Integration with the Bank’s SIEM/SOC environment should be supported.
+Comprehensive vendor risk assessment and due diligence must be conducted.
+Vendor must provide assurance on: 
+o	Security governance model
+o	Sub-contractor controls
+o	Data access restrictions
+o	Business continuity posture
+Defined BCP/DR, backup strategy, and recovery objectives (RTO/RPO) must be available.
+Regular testing of resilience and recovery mechanisms must be part of governance.
+Contractual clauses must cover security audits, right to assess, and compliance validation and hostile jurisdictions challenge.
+Comprehensive VAPT activity will be performed and vendor will fix all identified vulnerabilities before production rollout.
+Either vendor will provide a secure code review certificate along with remediation of vulnerabilities or AKBL will perform code review of provided solution.
+Code escrow agreement must be established to safeguard Banks interest in later stages.
