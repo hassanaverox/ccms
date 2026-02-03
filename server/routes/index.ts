@@ -37,6 +37,8 @@ import { registerAdminRoutes } from "./adminRoutes";
 import { registerDashboardRoutes } from "./dashboardRoutes";
 import { registerEmailRoutes } from "./emailRoutes";
 import { registerSecurityRoutes } from "./securityRoutes";
+import { registerDraftRoutes } from "./draftRoutes";
+import { registerCertificateRoutes } from "./certificateRoutes";
 import { registerObjectStorageRoutes } from "../object_storage";
 import { dbStorage as storage } from "../dbStorage";
 
@@ -71,6 +73,8 @@ export async function registerRoutes(
   registerDashboardRoutes(app);
   registerEmailRoutes(app);
   registerSecurityRoutes(app);
+  registerDraftRoutes(app);
+  registerCertificateRoutes(app);
 
   return httpServer;
 }
