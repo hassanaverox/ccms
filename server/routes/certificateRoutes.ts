@@ -8,7 +8,7 @@ import type { Express, Request, Response } from "express";
 import { db } from "../db";
 import { eq, and, desc } from "drizzle-orm";
 import * as schema from "@shared/schema";
-import { logAuditEvent } from "../services/auditService";
+import { logAuditEvent, extractAuditContext } from "../services/auditService";
 import { dbStorage as storage } from "../dbStorage";
 
 export function registerCertificateRoutes(app: Express) {
@@ -159,14 +159,14 @@ export function registerCertificateRoutes(app: Express) {
         })
         .returning();
 
+      const ctx = extractAuditContext(req);
       await logAuditEvent({
-        tenantId,
-        userId,
+        ctx: { ...ctx, tenantId, userId },
         eventType: "data_create",
         action: "create",
         resource: "certificates",
         resourceId: cert.id,
-        details: { name, certificateType },
+        metadata: { name, certificateType },
         severity: "info",
       });
 
@@ -261,14 +261,14 @@ export function registerCertificateRoutes(app: Express) {
 
       await db.delete(schema.signingCertificates).where(eq(schema.signingCertificates.id, id));
 
+      const ctx = extractAuditContext(req);
       await logAuditEvent({
-        tenantId,
-        userId,
+        ctx: { ...ctx, tenantId, userId },
         eventType: "data_delete",
         action: "delete",
         resource: "certificates",
         resourceId: id,
-        details: { name: existing.name },
+        metadata: { name: existing.name },
         severity: "warning",
       });
 

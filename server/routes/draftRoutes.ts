@@ -8,7 +8,7 @@ import type { Express, Request, Response } from "express";
 import { db } from "../db";
 import { eq, and, desc } from "drizzle-orm";
 import * as schema from "@shared/schema";
-import { logAuditEvent } from "../services/auditService";
+import { logAuditEvent, extractAuditContext } from "../services/auditService";
 
 export function registerDraftRoutes(app: Express) {
   const requireTenantId = (req: Request, res: Response): string | null => {
@@ -229,14 +229,14 @@ export function registerDraftRoutes(app: Express) {
         invitedBy: userId,
       });
 
+      const ctx = extractAuditContext(req);
       await logAuditEvent({
-        tenantId,
-        userId,
+        ctx: { ...ctx, tenantId, userId },
         eventType: "data_create",
         action: "create",
         resource: "drafts",
         resourceId: draft.id,
-        details: { title, documentType },
+        metadata: { title, documentType },
         severity: "info",
       });
 
@@ -312,14 +312,14 @@ export function registerDraftRoutes(app: Express) {
       await db.delete(schema.draftVersions).where(eq(schema.draftVersions.draftId, id));
       await db.delete(schema.caseDrafts).where(eq(schema.caseDrafts.id, id));
 
+      const ctx = extractAuditContext(req);
       await logAuditEvent({
-        tenantId,
-        userId,
+        ctx: { ...ctx, tenantId, userId },
         eventType: "data_delete",
         action: "delete",
         resource: "drafts",
         resourceId: id,
-        details: { title: existing.title },
+        metadata: { title: existing.title },
         severity: "warning",
       });
 
@@ -599,14 +599,14 @@ export function registerDraftRoutes(app: Express) {
         .where(eq(schema.caseDrafts.id, id))
         .returning();
 
+      const ctx = extractAuditContext(req);
       await logAuditEvent({
-        tenantId,
-        userId,
+        ctx: { ...ctx, tenantId, userId },
         eventType: "data_update",
         action: "update",
         resource: "drafts",
         resourceId: id,
-        details: { title: draft.title, action: "submitted" },
+        metadata: { title: draft.title, status: "submitted" },
         severity: "info",
       });
 
@@ -652,14 +652,14 @@ export function registerDraftRoutes(app: Express) {
         .where(eq(schema.caseDrafts.id, id))
         .returning();
 
+      const ctx = extractAuditContext(req);
       await logAuditEvent({
-        tenantId,
-        userId,
+        ctx: { ...ctx, tenantId, userId },
         eventType: "data_update",
         action: "approve",
         resource: "drafts",
         resourceId: id,
-        details: { title: draft.title, action: "approved" },
+        metadata: { title: draft.title, status: "approved" },
         severity: "info",
       });
 
@@ -705,14 +705,14 @@ export function registerDraftRoutes(app: Express) {
         .where(eq(schema.caseDrafts.id, id))
         .returning();
 
+      const ctx = extractAuditContext(req);
       await logAuditEvent({
-        tenantId,
-        userId,
+        ctx: { ...ctx, tenantId, userId },
         eventType: "data_update",
         action: "update",
         resource: "drafts",
         resourceId: id,
-        details: { title: draft.title, action: "rejected", reason },
+        metadata: { title: draft.title, status: "rejected", reason },
         severity: "warning",
       });
 
@@ -744,6 +744,30 @@ export function registerDraftRoutes(app: Express) {
 
       if (draft.status !== "approved") {
         return res.status(400).json({ error: "Draft must be approved before signing" });
+      }
+
+      // Validate certificate if provided
+      if (certificateId) {
+        const [certificate] = await db
+          .select()
+          .from(schema.signingCertificates)
+          .where(eq(schema.signingCertificates.id, certificateId));
+
+        if (!certificate) {
+          return res.status(400).json({ error: "Certificate not found" });
+        }
+
+        if (!certificate.isActive) {
+          return res.status(400).json({ error: "Certificate is not active" });
+        }
+
+        const now = new Date();
+        if (certificate.validFrom && new Date(certificate.validFrom) > now) {
+          return res.status(400).json({ error: "Certificate is not yet valid" });
+        }
+        if (certificate.validUntil && new Date(certificate.validUntil) < now) {
+          return res.status(400).json({ error: "Certificate has expired" });
+        }
       }
 
       const [signer] = await db
@@ -780,14 +804,14 @@ export function registerDraftRoutes(app: Express) {
         })
         .where(eq(schema.caseDrafts.id, id));
 
+      const ctx = extractAuditContext(req);
       await logAuditEvent({
-        tenantId,
-        userId,
+        ctx: { ...ctx, tenantId, userId },
         eventType: "data_update",
         action: "update",
         resource: "drafts",
         resourceId: id,
-        details: { title: draft.title, action: "signed", signatureType },
+        metadata: { title: draft.title, status: "signed", signatureType },
         severity: "info",
       });
 

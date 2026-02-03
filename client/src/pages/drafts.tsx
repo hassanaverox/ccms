@@ -145,7 +145,7 @@ export default function DraftsPage() {
   const [newDraftTitle, setNewDraftTitle] = useState("");
   const [newDraftDescription, setNewDraftDescription] = useState("");
   const [newDraftType, setNewDraftType] = useState("petition");
-  const [newDraftCase, setNewDraftCase] = useState("");
+  const [newDraftCase, setNewDraftCase] = useState("none");
   const [requiresSignature, setRequiresSignature] = useState(false);
   const [requiredSignatures, setRequiredSignatures] = useState(1);
 
@@ -159,7 +159,8 @@ export default function DraftsPage() {
 
   const createMutation = useMutation({
     mutationFn: async (data: { title: string; description: string; documentType: string; caseId: string | null; requiresSignature: boolean; requiredSignatures: number }) => {
-      return apiRequest("POST", "/api/drafts", data);
+      const res = await apiRequest("POST", "/api/drafts", data);
+      return res.json();
     },
     onSuccess: (data: Draft) => {
       queryClient.invalidateQueries({ queryKey: ["/api/drafts"] });
@@ -192,7 +193,7 @@ export default function DraftsPage() {
     setNewDraftTitle("");
     setNewDraftDescription("");
     setNewDraftType("petition");
-    setNewDraftCase("");
+    setNewDraftCase("none");
     setRequiresSignature(false);
     setRequiredSignatures(1);
   };
@@ -206,7 +207,7 @@ export default function DraftsPage() {
       title: newDraftTitle.trim(),
       description: newDraftDescription.trim(),
       documentType: newDraftType,
-      caseId: newDraftCase || null,
+      caseId: newDraftCase === "none" ? null : newDraftCase,
       requiresSignature,
       requiredSignatures,
     });
@@ -487,7 +488,7 @@ export default function DraftsPage() {
                   <SelectValue placeholder="Select a case" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">No case</SelectItem>
+                  <SelectItem value="none">No case</SelectItem>
                   {cases.map((c) => (
                     <SelectItem key={c.id} value={c.id}>{c.caseNumber} - {c.title}</SelectItem>
                   ))}
