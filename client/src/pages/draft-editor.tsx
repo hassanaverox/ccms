@@ -627,31 +627,20 @@ export default function DraftEditorPage() {
     editor.chain().focus().insertContent(signatureHtml).run();
   };
   
-  // Get all signatories (from signatures array - those who need to sign)
+  // Get all signatories (collaborators with canSign permission)
   const getSignatories = () => {
     const signatories: { id: string; name: string; email?: string }[] = [];
     
-    // Add signatories from signatures array (those who need to sign but haven't yet)
-    draft?.signatures?.forEach((sig: any) => {
-      if (!sig.signedAt) {
+    // Signatories are collaborators with canSign: true
+    draft?.collaborators?.forEach((collab: any) => {
+      if (collab.canSign) {
         signatories.push({
-          id: sig.signerId || sig.id,
-          name: sig.signer?.fullName || sig.signerName || "Unknown",
-          email: sig.signer?.email || sig.signerEmail
+          id: collab.userId || collab.id,
+          name: collab.user?.fullName || "Unknown",
+          email: collab.user?.email
         });
       }
     });
-    
-    // If no pending signatories, show all from draft (for placement before signing)
-    if (signatories.length === 0 && draft?.signatures) {
-      draft.signatures.forEach((sig: any) => {
-        signatories.push({
-          id: sig.signerId || sig.id,
-          name: sig.signer?.fullName || sig.signerName || "Unknown",
-          email: sig.signer?.email || sig.signerEmail
-        });
-      });
-    }
     
     return signatories;
   };
