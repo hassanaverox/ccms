@@ -501,9 +501,11 @@ export const alerts = pgTable("alerts", {
   tenantId: varchar("tenant_id").references(() => tenants.id).notNull(),
   caseId: varchar("case_id").references(() => cases.id),
   hearingId: varchar("hearing_id").references(() => hearings.id),
+  userId: varchar("user_id").references(() => users.id), // Target user for the alert
+  draftId: varchar("draft_id"), // For draft-related alerts (signature requests)
   title: text("title").notNull(),
   message: text("message"),
-  alertType: text("alert_type").notNull(), // hearing_reminder, deadline, custom
+  alertType: text("alert_type").notNull(), // hearing_reminder, deadline, custom, signature_request
   alertDate: timestamp("alert_date").notNull(),
   isRead: boolean("is_read").default(false),
   isDismissed: boolean("is_dismissed").default(false),
@@ -1211,8 +1213,13 @@ export const insertDraftCommentSchema = createInsertSchema(draftComments).omit({
 export const draftCollaborators = pgTable("draft_collaborators", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   draftId: varchar("draft_id").references(() => caseDrafts.id).notNull(),
-  userId: varchar("user_id").references(() => users.id).notNull(),
-  // Role: viewer, editor, reviewer, approver
+  userId: varchar("user_id").references(() => users.id), // Nullable for external signatories
+  // External signatory fields (for users not in system)
+  userName: text("user_name"), // Name of external signatory
+  userEmail: text("user_email"), // Email of external signatory
+  isExternal: boolean("is_external").default(false), // Flag for external signatories
+  shareToken: text("share_token"), // Unique token for external signatory access
+  // Role: viewer, editor, reviewer, approver, signer
   role: text("role").notNull().default("viewer"),
   // Permissions
   canComment: boolean("can_comment").default(true),

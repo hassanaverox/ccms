@@ -28,14 +28,20 @@ export function registerAlertRoutes(app: Express): void {
   
   /**
    * GET /api/alerts
-   * Retrieves all alerts for the current tenant
+   * Retrieves all alerts for the current tenant, filtered by the current user
+   * Returns alerts that are either:
+   * - Targeted to the current user (userId matches)
+   * - General tenant alerts (no userId specified)
    */
   app.get("/api/alerts", async (req: Request, res: Response) => {
     try {
       const tenantId = requireTenantId(req, res);
       if (!tenantId) return;
-
-      const alerts = await storage.getAlerts(tenantId);
+      
+      const userId = req.session?.userId;
+      
+      // Get alerts filtered by current user (user-targeted or general alerts)
+      const alerts = await storage.getAlerts(tenantId, userId);
       res.json(alerts);
     } catch (error) {
       console.error("Get alerts error:", error);
@@ -53,8 +59,9 @@ export function registerAlertRoutes(app: Express): void {
       if (!tenantId) return;
 
       const { id } = req.params;
+      const userId = req.session?.userId;
 
-      if (!await verifyAlertOwnership(id, tenantId)) {
+      if (!await verifyAlertOwnership(id, tenantId, userId)) {
         return res.status(403).json({ error: "Access denied" });
       }
 
@@ -109,8 +116,9 @@ export function registerAlertRoutes(app: Express): void {
       if (!tenantId) return;
 
       const { id } = req.params;
+      const userId = req.session?.userId;
 
-      if (!await verifyAlertOwnership(id, tenantId)) {
+      if (!await verifyAlertOwnership(id, tenantId, userId)) {
         return res.status(403).json({ error: "Access denied" });
       }
 
@@ -136,8 +144,9 @@ export function registerAlertRoutes(app: Express): void {
       if (!tenantId) return;
 
       const { id } = req.params;
+      const userId = req.session?.userId;
 
-      if (!await verifyAlertOwnership(id, tenantId)) {
+      if (!await verifyAlertOwnership(id, tenantId, userId)) {
         return res.status(403).json({ error: "Access denied" });
       }
 
@@ -159,8 +168,9 @@ export function registerAlertRoutes(app: Express): void {
       if (!tenantId) return;
 
       const { id } = req.params;
+      const userId = req.session?.userId;
 
-      if (!await verifyAlertOwnership(id, tenantId)) {
+      if (!await verifyAlertOwnership(id, tenantId, userId)) {
         return res.status(403).json({ error: "Access denied" });
       }
 
@@ -182,8 +192,9 @@ export function registerAlertRoutes(app: Express): void {
       if (!tenantId) return;
 
       const { id } = req.params;
+      const userId = req.session?.userId;
 
-      if (!await verifyAlertOwnership(id, tenantId)) {
+      if (!await verifyAlertOwnership(id, tenantId, userId)) {
         return res.status(403).json({ error: "Access denied" });
       }
 

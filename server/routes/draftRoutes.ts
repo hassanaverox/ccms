@@ -9,6 +9,9 @@ import { db } from "../db";
 import { eq, and, desc } from "drizzle-orm";
 import * as schema from "@shared/schema";
 import { logAuditEvent, extractAuditContext } from "../services/auditService";
+import { dbStorage as storage } from "../dbStorage";
+import { sendEmail, getTenantEmailConfig, getSignatoryNotificationEmail, getExternalSignatoryEmail } from "../email";
+import crypto from "crypto";
 
 export function registerDraftRoutes(app: Express) {
   const requireTenantId = (req: Request, res: Response): string | null => {
@@ -583,8 +586,30 @@ export function registerDraftRoutes(app: Express) {
         return res.status(404).json({ error: "Draft not found" });
       }
 
+      // Get inviter (current user) info
+      const [inviter] = await db
+        .select()
+        .from(schema.users)
+        .where(eq(schema.users.id, userId));
+
+      // Get tenant info for email config
+      const [tenant] = await db
+        .select()
+        .from(schema.tenants)
+        .where(eq(schema.tenants.id, tenantId));
+
       // Add as collaborator with canSign permission
       if (signatoryUserId) {
+        // Get signatory user info
+        const [signatory] = await db
+          .select()
+          .from(schema.users)
+          .where(eq(schema.users.id, signatoryUserId));
+
+        if (!signatory) {
+          return res.status(404).json({ error: "Signatory user not found" });
+        }
+
         // Internal user - add as collaborator with sign permission
         const [existing] = await db
           .select()
@@ -627,10 +652,70 @@ export function registerDraftRoutes(app: Express) {
           })
           .where(eq(schema.caseDrafts.id, id));
 
-        res.status(201).json({ success: true, type: "internal" });
+        // Create in-app alert for the signatory (targeted to specific user)
+        await storage.createAlert({
+          tenantId,
+          caseId: draft.caseId || null,
+          userId: signatoryUserId, // Target the specific signatory user
+          draftId: id, // Reference to the draft
+          title: "Signature Required",
+          message: `You have been requested to sign "${draft.title}" by ${inviter?.fullName || "a colleague"}`,
+          alertType: "signature_request",
+          alertDate: new Date(),
+          isRead: false,
+          isDismissed: false,
+        });
+
+        // Send email notification if SMTP is configured
+        let emailSent = false;
+        let emailError = null;
+        if (tenant && signatory.email) {
+          const emailConfig = getTenantEmailConfig(tenant);
+          if (emailConfig) {
+            try {
+              const emailContent = getSignatoryNotificationEmail(
+                signatory.fullName || signatory.username,
+                draft.title,
+                inviter?.fullName || "System",
+                tenant.name
+              );
+              emailSent = await sendEmail(emailConfig, signatory.email, emailContent.subject, emailContent.html);
+            } catch (err: any) {
+              emailError = err.message;
+              console.error("Failed to send signatory email:", err);
+            }
+          }
+        }
+
+        res.status(201).json({ 
+          success: true, 
+          type: "internal",
+          emailSent,
+          emailError: emailError ? "Email notification could not be sent" : undefined
+        });
       } else if (externalEmail && externalName) {
-        // External signatory - store in a pending signatories list or collaborators with external flag
-        // For now, add as a collaborator placeholder (real implementation would send email)
+        // External signatory - create a draftCollaborators record with external flag and unique token
+        
+        // Generate a unique cryptographically secure token for this specific signatory
+        const signatoryToken = crypto.randomBytes(32).toString('hex');
+        
+        // Create external signatory collaborator record with their own unique token
+        await db
+          .insert(schema.draftCollaborators)
+          .values({
+            draftId: id,
+            userId: null, // External users don't have system user IDs
+            userName: externalName,
+            userEmail: externalEmail,
+            role: "signer",
+            canComment: false,
+            canEdit: false,
+            canApprove: false,
+            canSign: true,
+            isExternal: true,
+            shareToken: signatoryToken,
+            invitedBy: userId,
+          });
         
         // Update required signatures count
         await db
@@ -641,12 +726,36 @@ export function registerDraftRoutes(app: Express) {
           })
           .where(eq(schema.caseDrafts.id, id));
 
-        // TODO: Implement email notification for external signatories
-        // For now, just acknowledge the request
+        // Send email notification to external signatory if SMTP is configured
+        let emailSent = false;
+        let emailError = null;
+        if (tenant) {
+          const emailConfig = getTenantEmailConfig(tenant);
+          if (emailConfig) {
+            try {
+              // Use the collaborator-specific token for the signing URL
+              const signatureUrl = `${req.protocol}://${req.get('host')}/drafts/sign/${signatoryToken}`;
+              const emailContent = getExternalSignatoryEmail(
+                externalName,
+                draft.title,
+                inviter?.fullName || "System",
+                tenant.name,
+                signatureUrl
+              );
+              emailSent = await sendEmail(emailConfig, externalEmail, emailContent.subject, emailContent.html);
+            } catch (err: any) {
+              emailError = err.message;
+              console.error("Failed to send external signatory email:", err);
+            }
+          }
+        }
+
         res.status(201).json({ 
           success: true, 
           type: "external",
-          message: `Signing request will be sent to ${externalEmail}` 
+          message: `Signing request sent to ${externalEmail}`,
+          emailSent,
+          emailError: emailError ? "Email notification could not be sent" : undefined
         });
       } else {
         return res.status(400).json({ error: "Either userId or externalEmail/externalName is required" });
@@ -974,5 +1083,60 @@ export function registerDraftRoutes(app: Express) {
       console.error("Error fetching shared draft:", error);
       res.status(500).json({ error: "Failed to fetch shared draft" });
     }
+  });
+
+  // GET /api/drafts/sign/:token - External signatory signing page (stub)
+  // This endpoint is for external signatories who receive a signing link via email
+  // Full implementation would include: token validation, signature capture UI, and signature submission
+  app.get("/api/drafts/sign/:token", async (req: Request, res: Response) => {
+    try {
+      const { token } = req.params;
+
+      // Find the external signatory by their secure share token
+      const [signatory] = await db
+        .select()
+        .from(schema.draftCollaborators)
+        .where(and(
+          eq(schema.draftCollaborators.shareToken, token),
+          eq(schema.draftCollaborators.isExternal, true)
+        ));
+
+      if (!signatory) {
+        return res.status(404).json({ 
+          error: "Invalid or expired signing link",
+          message: "This signing link is no longer valid. Please contact the document owner for a new link."
+        });
+      }
+
+      // Get the draft details
+      const [draft] = await db
+        .select()
+        .from(schema.caseDrafts)
+        .where(eq(schema.caseDrafts.id, signatory.draftId));
+
+      if (!draft) {
+        return res.status(404).json({ error: "Document not found" });
+      }
+
+      // Return signing page info (for now, indicate feature not yet available)
+      res.json({
+        status: "pending_implementation",
+        message: "External signing functionality is coming soon. The document owner has been notified of your signing request.",
+        draftTitle: draft.title,
+        signatoryName: signatory.userName || signatory.userEmail,
+        draftId: draft.id
+      });
+    } catch (error) {
+      console.error("Error accessing external signing:", error);
+      res.status(500).json({ error: "Failed to access signing page" });
+    }
+  });
+
+  // POST /api/drafts/sign/:token - Submit external signature (stub)
+  app.post("/api/drafts/sign/:token", async (req: Request, res: Response) => {
+    res.status(501).json({
+      error: "Not implemented",
+      message: "External signature submission is not yet available. This feature is coming soon."
+    });
   });
 }

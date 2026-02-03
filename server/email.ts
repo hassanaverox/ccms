@@ -189,3 +189,71 @@ export function getUserCreatedEmail(fullName: string, username: string, password
     `,
   };
 }
+
+export function getSignatoryNotificationEmail(
+  signatoryName: string, 
+  draftTitle: string, 
+  inviterName: string, 
+  orgName: string,
+  loginUrl?: string
+): { subject: string; html: string } {
+  return {
+    subject: `Signature Required: ${draftTitle} - ${orgName}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2 style="color: #0d9488;">Signature Required</h2>
+        <p>Dear ${signatoryName},</p>
+        <p>You have been requested to sign a document:</p>
+        <div style="background-color: #f3f4f6; padding: 16px; border-radius: 8px; margin: 20px 0;">
+          <p style="margin: 4px 0;"><strong>Document:</strong> ${draftTitle}</p>
+          <p style="margin: 4px 0;"><strong>Requested by:</strong> ${inviterName}</p>
+        </div>
+        <p>Please log in to the system to review and sign this document.</p>
+        ${loginUrl ? `
+        <p style="text-align: center; margin: 30px 0;">
+          <a href="${loginUrl}" style="background-color: #0d9488; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">
+            Sign Document
+          </a>
+        </p>
+        ` : ''}
+        <p style="color: #6b7280; font-size: 0.875rem;">This is an automated notification from ${orgName} Legal Case Management System.</p>
+        <br>
+        <p>Best regards,</p>
+        <p><strong>${orgName} - Legal Case Management System</strong></p>
+      </div>
+    `,
+  };
+}
+
+export function getExternalSignatoryEmail(
+  signatoryName: string, 
+  draftTitle: string, 
+  inviterName: string, 
+  orgName: string,
+  signatureUrl: string
+): { subject: string; html: string } {
+  return {
+    subject: `Signature Required: ${draftTitle} - ${orgName}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2 style="color: #0d9488;">Signature Required</h2>
+        <p>Dear ${signatoryName},</p>
+        <p>You have been requested to sign a document from ${orgName}:</p>
+        <div style="background-color: #f3f4f6; padding: 16px; border-radius: 8px; margin: 20px 0;">
+          <p style="margin: 4px 0;"><strong>Document:</strong> ${draftTitle}</p>
+          <p style="margin: 4px 0;"><strong>Requested by:</strong> ${inviterName}</p>
+        </div>
+        <p>Click the button below to review and sign this document:</p>
+        <p style="text-align: center; margin: 30px 0;">
+          <a href="${signatureUrl}" style="background-color: #0d9488; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">
+            Sign Document
+          </a>
+        </p>
+        <p style="color: #6b7280; font-size: 0.875rem;">This link is valid for 7 days. If you did not expect this email, please ignore it.</p>
+        <br>
+        <p>Best regards,</p>
+        <p><strong>${orgName} - Legal Case Management System</strong></p>
+      </div>
+    `,
+  };
+}

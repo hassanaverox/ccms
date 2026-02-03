@@ -19,7 +19,7 @@
  * @author Averox Ltd Development Team
  */
 
-import { eq, and, desc, sql, isNull } from "drizzle-orm";
+import { eq, and, desc, sql, isNull, or } from "drizzle-orm";
 import { db } from "./db";
 import bcrypt from "bcrypt";
 import * as schema from "@shared/schema";
@@ -496,8 +496,27 @@ export class DatabaseStorage implements IStorage {
     return created;
   }
 
-  async getAlerts(tenantId: string): Promise<AlertWithDetails[]> {
-    const alerts = await db.select().from(schema.alerts).where(eq(schema.alerts.tenantId, tenantId));
+  async getAlerts(tenantId: string, userId?: string): Promise<AlertWithDetails[]> {
+    // Filter alerts: show alerts targeted to the user OR general alerts (no userId specified)
+    let whereClause;
+    if (userId) {
+      // User is logged in: show alerts targeted to them OR general tenant alerts
+      whereClause = and(
+        eq(schema.alerts.tenantId, tenantId),
+        or(
+          eq(schema.alerts.userId, userId),
+          isNull(schema.alerts.userId)
+        )
+      );
+    } else {
+      // No user: only show general tenant alerts
+      whereClause = and(
+        eq(schema.alerts.tenantId, tenantId),
+        isNull(schema.alerts.userId)
+      );
+    }
+    
+    const alerts = await db.select().from(schema.alerts).where(whereClause);
     const result: AlertWithDetails[] = [];
     for (const alert of alerts) {
       let caseData: Case | undefined;

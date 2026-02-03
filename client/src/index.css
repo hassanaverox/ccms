@@ -321,6 +321,58 @@
   background: hsl(var(--primary) / 0.1);
 }
 
+/* Signature Placeholder Box - Rectangular format */
+.signature-placeholder-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed hsl(var(--primary));
+  border-radius: var(--radius);
+  padding: 0.75rem 1.5rem;
+  margin: 0.25rem;
+  background: hsl(var(--primary) / 0.05);
+  min-width: 200px;
+  min-height: 60px;
+  cursor: default;
+  user-select: none;
+  vertical-align: middle;
+}
+
+.signature-placeholder-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.signature-placeholder-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: hsl(var(--primary) / 0.15);
+  color: hsl(var(--primary));
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.signature-placeholder-text {
+  color: hsl(var(--primary));
+  font-weight: 500;
+  font-size: 0.75rem;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 160px;
+}
+
+.dark .signature-placeholder-box {
+  background: hsl(var(--primary) / 0.1);
+}
+
 /* Remove TipTap editor focus outline */
 .ProseMirror:focus {
   outline: none !important;

@@ -38,6 +38,7 @@ import { Table } from "@tiptap/extension-table";
 import TableRow from "@tiptap/extension-table-row";
 import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
+import { Node, mergeAttributes } from "@tiptap/core";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -163,6 +164,66 @@ import { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType } fro
 import { saveAs } from "file-saver";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
+
+// Custom TipTap extension for signature placeholder box
+const SignaturePlaceholder = Node.create({
+  name: 'signaturePlaceholder',
+  group: 'inline',
+  inline: true,
+  atom: true,
+
+  addAttributes() {
+    return {
+      signatoryId: { default: null },
+      signatoryName: { default: 'Signatory' },
+      signatureId: { default: null },
+    };
+  },
+
+  parseHTML() {
+    return [
+      {
+        tag: 'span[data-signature-placeholder]',
+      },
+    ];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return [
+      'span',
+      mergeAttributes(HTMLAttributes, {
+        'data-signature-placeholder': '',
+        'class': 'signature-placeholder-box',
+        'contenteditable': 'false',
+      }),
+      [
+        'span',
+        { class: 'signature-placeholder-inner' },
+        [
+          'span',
+          { class: 'signature-placeholder-icon' },
+          'X',
+        ],
+        [
+          'span',
+          { class: 'signature-placeholder-text' },
+          HTMLAttributes.signatoryName || 'Signatory',
+        ],
+      ],
+    ];
+  },
+
+  addCommands() {
+    return {
+      insertSignaturePlaceholder: (attrs: { signatoryId: string; signatoryName: string; signatureId: string }) => ({ commands }: { commands: any }) => {
+        return commands.insertContent({
+          type: this.name,
+          attrs,
+        });
+      },
+    };
+  },
+});
 
 type DraftStatus = "draft" | "submitted" | "under_review" | "approved" | "rejected" | "signed" | "finalized";
 
@@ -409,6 +470,7 @@ export default function DraftEditorPage() {
           class: "border border-border p-2",
         },
       }),
+      SignaturePlaceholder,
     ],
     content: currentVersion?.content || "",
     editable: canEdit,
@@ -623,19 +685,15 @@ export default function DraftEditorPage() {
   const insertSignaturePlaceholder = (signatory: { id: string; name: string; email?: string }) => {
     if (!editor) return;
     const signatureId = `sig-${signatory.id}-${Date.now()}`;
-    // Use a simple text marker that's styled with CSS via marks
-    editor.chain().focus().insertContent([
-      {
-        type: 'text',
-        text: `[Sign: ${signatory.name}]`,
-        marks: [
-          {
-            type: 'highlight',
-            attrs: { color: '#d1fae5' }
-          }
-        ]
-      }
-    ]).run();
+    // Insert custom signature placeholder node
+    editor.chain().focus().insertContent({
+      type: 'signaturePlaceholder',
+      attrs: {
+        signatoryId: signatory.id,
+        signatoryName: signatory.name,
+        signatureId: signatureId,
+      },
+    }).run();
   };
   
   // Get all signatories (collaborators with canSign permission)

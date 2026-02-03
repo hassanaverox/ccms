@@ -126,7 +126,7 @@ export interface IStorage {
   createCaseNote(note: InsertCaseNote): Promise<CaseNote>;
 
   // Alerts
-  getAlerts(tenantId: string): Promise<AlertWithDetails[]>;
+  getAlerts(tenantId: string, userId?: string): Promise<AlertWithDetails[]>;
   getAlert(id: string): Promise<Alert | undefined>;
   createAlert(alert: InsertAlert): Promise<Alert>;
   updateAlert(id: string, data: Partial<InsertAlert>): Promise<Alert | undefined>;
@@ -1277,8 +1277,14 @@ export class MemStorage implements IStorage {
   }
 
   // Alert methods
-  async getAlerts(tenantId: string): Promise<AlertWithDetails[]> {
-    const alerts = Array.from(this.alerts.values()).filter((a) => a.tenantId === tenantId);
+  async getAlerts(tenantId: string, userId?: string): Promise<AlertWithDetails[]> {
+    // Filter alerts: show alerts targeted to the user OR general alerts (no userId specified)
+    let alerts = Array.from(this.alerts.values()).filter((a) => a.tenantId === tenantId);
+    if (userId) {
+      alerts = alerts.filter((a) => a.userId === userId || !a.userId);
+    } else {
+      alerts = alerts.filter((a) => !a.userId);
+    }
     return Promise.all(
       alerts.map(async (a) => {
         const caseItem = a.caseId ? this.cases.get(a.caseId) : undefined;

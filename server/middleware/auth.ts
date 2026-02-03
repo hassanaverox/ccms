@@ -71,15 +71,26 @@ export const verifyLawyerOwnership = async (lawyerId: string, tenantId: string):
 };
 
 /**
- * Verifies that an alert belongs to the specified tenant
+ * Verifies that an alert belongs to the specified tenant and optionally the user
+ * For user-targeted alerts, only the target user can access them
  * 
  * @param alertId - The alert ID to verify
  * @param tenantId - The tenant ID to check against
+ * @param userId - Optional user ID to check for user-targeted alerts
  * @returns Boolean indicating ownership
  */
-export const verifyAlertOwnership = async (alertId: string, tenantId: string): Promise<boolean> => {
+export const verifyAlertOwnership = async (alertId: string, tenantId: string, userId?: string): Promise<boolean> => {
   const alert = await storage.getAlert(alertId);
-  return alert?.tenantId === tenantId;
+  if (!alert || alert.tenantId !== tenantId) {
+    return false;
+  }
+  // If alert is user-targeted, REQUIRE userId to match (deny if userId not provided or mismatched)
+  if (alert.userId) {
+    if (!userId || alert.userId !== userId) {
+      return false;
+    }
+  }
+  return true;
 };
 
 /**
