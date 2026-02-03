@@ -42,6 +42,18 @@ The application is built with a client-server architecture. The frontend is deve
     - **Severity Filtering**: Filter events by severity level before forwarding
     - **Webhook Testing**: Test connectivity to SIEM endpoints
     - **Delivery Tracking**: Monitor webhook delivery status and failures
+-   **Case Drafting System**: Full-featured document drafting with collaboration and workflow:
+    - **Rich Text Editor**: TipTap-based Word-like editor with formatting toolbar (bold, italic, underline, headings, lists, links, tables, text alignment, undo/redo)
+    - **Version Control**: Automatic version history with ability to view and restore previous versions
+    - **Threaded Comments**: Position-anchored comments with threading support for collaborative review
+    - **Approval Workflow**: Submit drafts for review with sequential approval process (submit→under_review→approved/rejected)
+    - **Status Tracking**: Draft statuses include draft, submitted, under_review, approved, rejected, signed, finalized
+-   **Built-in eSigning Solution**: Native electronic signature capabilities (NOT third-party integration):
+    - **Signature Types**: Drawn (signature pad), typed (text-based), uploaded (image)
+    - **Digital Certificates**: Support for X.509 certificates with validity tracking
+    - **Certificate Validation**: Signatures validate certificate is active and within valid dates
+    - **Certificate Management**: Super admin can manage signing certificates (Admin Settings → Digital Certificates)
+    - **Multi-tenant Support**: Certificates are tenant-scoped for data isolation
 
 **UI/UX Design:**
 -   **Color Scheme**: Primary colors are based on Teal/Green (HSL 155 65% 28%).
@@ -73,7 +85,9 @@ server/
 │   ├── adminRoutes.ts       # RBAC, users, departments, regions
 │   ├── dashboardRoutes.ts   # Metrics and search
 │   ├── emailRoutes.ts       # SMTP testing
-│   └── securityRoutes.ts    # Audit logs, MFA, security policies
+│   ├── securityRoutes.ts    # Audit logs, MFA, security policies
+│   ├── draftRoutes.ts       # Case drafts CRUD, versions, comments, workflow, signatures
+│   └── certificateRoutes.ts # Digital certificate management (super admin)
 ├── services/
 │   ├── auditService.ts      # Audit logging
 │   ├── mfaService.ts        # Multi-factor authentication
@@ -101,11 +115,13 @@ client/src/
 │   ├── case-form.tsx        # Case create/edit
 │   ├── calendar.tsx         # Hearing calendar
 │   ├── documents.tsx        # Document management
+│   ├── drafts.tsx           # Case drafts listing with filtering
+│   ├── draft-editor.tsx     # Rich text editor with version history, comments, workflow
 │   ├── alerts.tsx           # Notifications
 │   ├── lawyers.tsx          # Lawyer management
 │   ├── pending-approvals.tsx # Approval workflow
 │   ├── settings.tsx         # User settings
-│   ├── admin-settings.tsx   # Admin configuration
+│   ├── admin-settings.tsx   # Admin configuration (includes Digital Certificates tab)
 │   ├── login.tsx            # Authentication
 │   ├── reset-password.tsx   # Password recovery
 │   └── training.tsx         # User training
@@ -144,3 +160,4 @@ All source files include Averox Ltd copyright headers in the format:
 -   **Recharts**: For displaying charts and data visualizations.
 -   **Lucide React**: For icons.
 -   **Uppy v5**: File upload library, specifically for its presigned URL upload capabilities.
+-   **TipTap**: Rich text editor framework for the case drafting system with extensions for formatting, lists, links, tables, and text alignment.
