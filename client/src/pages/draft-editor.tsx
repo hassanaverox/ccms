@@ -620,6 +620,21 @@ export default function DraftEditorPage() {
     editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
   };
 
+  const insertSignaturePlaceholder = () => {
+    if (!editor) return;
+    const signatureId = `sig-${Date.now()}`;
+    const signatureHtml = `
+      <div class="signature-placeholder" data-signature-id="${signatureId}" data-type="signature-field">
+        <div class="signature-placeholder-content">
+          <span class="signature-placeholder-icon">[Sign]</span>
+          <span class="signature-placeholder-text">Signature Required Here</span>
+          <span class="signature-placeholder-hint">Click to sign when document is ready</span>
+        </div>
+      </div>
+    `;
+    editor.chain().focus().insertContent(signatureHtml).run();
+  };
+
   const parseHtmlToDocx = (html: string): Paragraph[] => {
     const paragraphs: Paragraph[] = [];
     const parser = new DOMParser();
@@ -1326,6 +1341,27 @@ export default function DraftEditorPage() {
               </TooltipTrigger>
               <TooltipContent>Insert Table</TooltipContent>
             </Tooltip>
+
+            <Separator orientation="vertical" className="mx-1 h-6" />
+
+            {/* Signature Placeholder */}
+            {draft?.requiresSignature && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button 
+                    variant="ghost" 
+                    size="sm"
+                    onClick={insertSignaturePlaceholder} 
+                    className="gap-1"
+                    data-testid="button-insert-signature"
+                  >
+                    <FileSignature className="h-4 w-4" />
+                    <span className="text-xs">Sign Here</span>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Insert Signature Placeholder</TooltipContent>
+              </Tooltip>
+            )}
 
             <div className="flex-1" />
 

@@ -286,3 +286,41 @@
     inset: -1px;
   }
 }
+
+/* Signature Placeholder Styles */
+.signature-placeholder {
+  border: 2px dashed hsl(var(--primary));
+  border-radius: var(--radius);
+  padding: 1rem;
+  margin: 1rem 0;
+  background: hsl(var(--primary) / 0.05);
+  text-align: center;
+}
+
+.signature-placeholder-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.signature-placeholder-icon {
+  color: hsl(var(--primary));
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.signature-placeholder-text {
+  color: hsl(var(--primary));
+  font-weight: 500;
+  font-size: 0.875rem;
+}
+
+.signature-placeholder-hint {
+  color: hsl(var(--muted-foreground));
+  font-size: 0.75rem;
+}
+
+.dark .signature-placeholder {
+  background: hsl(var(--primary) / 0.1);
+}
