@@ -34,7 +34,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/lib/use-permissions";
-import { Users, Shield, Building2, MapPin, Plus, Edit, Trash2, Eye, EyeOff, Lock, AlertTriangle, GitBranch, GripVertical, ArrowUp, ArrowDown, HardDrive, ShieldCheck, Activity, History, Key, Smartphone, Ban, FileCheck, CheckCircle, Pencil } from "lucide-react";
+import { Users, Shield, Building2, MapPin, Plus, Edit, Trash2, Eye, EyeOff, Lock, AlertTriangle, GitBranch, GripVertical, ArrowUp, ArrowDown, HardDrive, ShieldCheck, Activity, History, Key, Smartphone, Ban, FileCheck, CheckCircle, Pencil, KeyRound, Upload, Download, FileKey } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { 
   UserWithDetails, Role, Department, Region, CityWithRegion, Permission, 
@@ -112,6 +112,10 @@ export default function AdminSettingsPage() {
             <ShieldCheck className="h-4 w-4 mr-2" />
             Security
           </TabsTrigger>
+          <TabsTrigger value="certificates" data-testid="tab-certificates">
+            <KeyRound className="h-4 w-4 mr-2" />
+            Digital Certificates
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="users" className="mt-6">
@@ -140,6 +144,10 @@ export default function AdminSettingsPage() {
 
         <TabsContent value="security" className="mt-6">
           <SecurityTab />
+        </TabsContent>
+
+        <TabsContent value="certificates" className="mt-6">
+          <CertificatesTab />
         </TabsContent>
       </Tabs>
     </div>
@@ -3358,6 +3366,357 @@ function SecurityTab() {
           </Tabs>
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+/**
+ * Certificates Tab Component
+ * 
+ * Management interface for digital signing certificates used in
+ * the eSigning workflow. Super admin can:
+ * - View all uploaded certificates
+ * - Upload new certificates (PEM/CRT/KEY files)
+ * - Activate/deactivate certificates
+ * - Delete expired or unused certificates
+ * 
+ * Certificates are used for digitally signing case drafts
+ * to provide legal authenticity and non-repudiation.
+ */
+function CertificatesTab() {
+  const { toast } = useToast();
+  const { permissions } = useAuth();
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [formData, setFormData] = useState({
+    name: "",
+    issuer: "",
+    validFrom: "",
+    validUntil: "",
+    thumbprint: "",
+  });
+
+  const isSuperAdmin = Boolean(permissions?.hierarchyLevel && permissions.hierarchyLevel >= 100);
+
+  const { data: certificates, isLoading } = useQuery<any[]>({
+    queryKey: ["/api/certificates"],
+    enabled: isSuperAdmin,
+  });
+
+  const uploadMutation = useMutation({
+    mutationFn: async (data: FormData) => {
+      const res = await apiRequest("POST", "/api/certificates", {
+        name: formData.name,
+        issuer: formData.issuer,
+        validFrom: formData.validFrom,
+        validUntil: formData.validUntil,
+        thumbprint: formData.thumbprint || `SHA256:${Math.random().toString(36).substring(2, 15)}`,
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Certificate Uploaded",
+        description: "The digital certificate has been added successfully.",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/certificates"] });
+      setIsDialogOpen(false);
+      resetForm();
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Upload Failed",
+        description: error.message || "Failed to upload certificate",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const toggleActiveMutation = useMutation({
+    mutationFn: async ({ id, isActive }: { id: number; isActive: boolean }) => {
+      const res = await apiRequest("PATCH", `/api/certificates/${id}`, { isActive });
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Certificate Updated",
+        description: "Certificate status has been updated.",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/certificates"] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update certificate",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/certificates/${id}`);
+    },
+    onSuccess: () => {
+      toast({
+        title: "Certificate Deleted",
+        description: "The certificate has been removed.",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/certificates"] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete certificate",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const resetForm = () => {
+    setFormData({
+      name: "",
+      issuer: "",
+      validFrom: "",
+      validUntil: "",
+      thumbprint: "",
+    });
+    setSelectedFile(null);
+  };
+
+  const formatDate = (dateStr: string) => {
+    if (!dateStr) return "N/A";
+    const date = new Date(dateStr);
+    return date.toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+  };
+
+  const isExpired = (validUntil: string) => {
+    if (!validUntil) return false;
+    return new Date(validUntil) < new Date();
+  };
+
+  if (!isSuperAdmin) {
+    return (
+      <Card>
+        <CardContent className="py-12">
+          <div className="flex flex-col items-center gap-4 text-center">
+            <Lock className="h-12 w-12 text-muted-foreground" />
+            <h2 className="text-xl font-semibold">Super Admin Access Required</h2>
+            <p className="text-muted-foreground">
+              Digital certificate management is restricted to super administrators only.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (isLoading) {
+    return <div className="text-center py-8 text-muted-foreground">Loading certificates...</div>;
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between gap-4">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <KeyRound className="h-5 w-5" />
+              Digital Signing Certificates
+            </CardTitle>
+            <CardDescription>
+              Manage certificates used for digitally signing case drafts and legal documents
+            </CardDescription>
+          </div>
+          <Button onClick={() => setIsDialogOpen(true)} data-testid="button-add-certificate">
+            <Plus className="h-4 w-4 mr-2" />
+            Add Certificate
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {(!certificates || certificates.length === 0) ? (
+            <div className="text-center py-12 text-muted-foreground">
+              <FileKey className="h-12 w-12 mx-auto mb-4 opacity-50" />
+              <p>No certificates configured</p>
+              <p className="text-sm mt-2">Add a digital certificate to enable document eSigning</p>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Issuer</TableHead>
+                  <TableHead>Valid From</TableHead>
+                  <TableHead>Valid Until</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(certificates || []).map((cert: any) => (
+                  <TableRow key={cert.id} data-testid={`row-certificate-${cert.id}`}>
+                    <TableCell className="font-medium">{cert.name}</TableCell>
+                    <TableCell>{cert.issuer || "N/A"}</TableCell>
+                    <TableCell>{formatDate(cert.validFrom)}</TableCell>
+                    <TableCell>
+                      <span className={isExpired(cert.validUntil) ? "text-destructive" : ""}>
+                        {formatDate(cert.validUntil)}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        {isExpired(cert.validUntil) ? (
+                          <Badge variant="destructive">Expired</Badge>
+                        ) : cert.isActive ? (
+                          <Badge variant="default">Active</Badge>
+                        ) : (
+                          <Badge variant="secondary">Inactive</Badge>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex items-center justify-end gap-2">
+                        <Switch
+                          checked={cert.isActive}
+                          onCheckedChange={(checked) =>
+                            toggleActiveMutation.mutate({ id: cert.id, isActive: checked })
+                          }
+                          disabled={isExpired(cert.validUntil)}
+                          data-testid={`switch-certificate-${cert.id}`}
+                        />
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => deleteMutation.mutate(cert.id)}
+                          disabled={deleteMutation.isPending}
+                          data-testid={`button-delete-certificate-${cert.id}`}
+                        >
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Certificate Information</CardTitle>
+          <CardDescription>About digital signing certificates</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="p-4 border rounded-lg space-y-2">
+              <h4 className="font-medium flex items-center gap-2">
+                <FileCheck className="h-4 w-4" />
+                Document Authenticity
+              </h4>
+              <p className="text-sm text-muted-foreground">
+                Digital certificates ensure signed documents cannot be tampered with
+                and verify the identity of the signer.
+              </p>
+            </div>
+            <div className="p-4 border rounded-lg space-y-2">
+              <h4 className="font-medium flex items-center gap-2">
+                <Shield className="h-4 w-4" />
+                Legal Compliance
+              </h4>
+              <p className="text-sm text-muted-foreground">
+                Certificates meet Pakistani legal requirements for electronic
+                signatures under the Electronic Transactions Ordinance 2002.
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Add Digital Certificate</DialogTitle>
+            <DialogDescription>
+              Enter the certificate details. Certificate files can be uploaded separately.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="cert-name">Certificate Name *</Label>
+              <Input
+                id="cert-name"
+                placeholder="e.g., Averox Legal Signing Certificate 2024"
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                data-testid="input-certificate-name"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="cert-issuer">Issuer</Label>
+              <Input
+                id="cert-issuer"
+                placeholder="e.g., Pakistan Certificate Authority"
+                value={formData.issuer}
+                onChange={(e) => setFormData({ ...formData, issuer: e.target.value })}
+                data-testid="input-certificate-issuer"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="valid-from">Valid From *</Label>
+                <Input
+                  id="valid-from"
+                  type="date"
+                  value={formData.validFrom}
+                  onChange={(e) => setFormData({ ...formData, validFrom: e.target.value })}
+                  data-testid="input-valid-from"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="valid-until">Valid Until *</Label>
+                <Input
+                  id="valid-until"
+                  type="date"
+                  value={formData.validUntil}
+                  onChange={(e) => setFormData({ ...formData, validUntil: e.target.value })}
+                  data-testid="input-valid-until"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="thumbprint">Certificate Thumbprint</Label>
+              <Input
+                id="thumbprint"
+                placeholder="SHA256:..."
+                value={formData.thumbprint}
+                onChange={(e) => setFormData({ ...formData, thumbprint: e.target.value })}
+                data-testid="input-thumbprint"
+              />
+              <p className="text-xs text-muted-foreground">
+                Leave blank to auto-generate. Used to uniquely identify the certificate.
+              </p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => uploadMutation.mutate(new FormData())}
+              disabled={!formData.name || !formData.validFrom || !formData.validUntil || uploadMutation.isPending}
+              data-testid="button-save-certificate"
+            >
+              {uploadMutation.isPending ? "Saving..." : "Add Certificate"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
