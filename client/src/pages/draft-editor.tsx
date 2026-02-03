@@ -359,7 +359,7 @@ export default function DraftEditorPage() {
     email: string;
   }
   const { data: usersData } = useQuery<UserOption[]>({
-    queryKey: ["/api/admin/users"],
+    queryKey: ["/api/users"],
   });
 
   const currentVersion = draft?.versions?.[0];
