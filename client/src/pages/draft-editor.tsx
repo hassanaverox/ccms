@@ -166,10 +166,10 @@ import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 
 // Custom TipTap extension for signature placeholder box
+// Using block-level node for proper drag-and-drop support
 const SignaturePlaceholder = Node.create({
   name: 'signaturePlaceholder',
-  group: 'inline',
-  inline: true,
+  group: 'block',
   atom: true,
   draggable: true,
   selectable: true,
@@ -185,22 +185,22 @@ const SignaturePlaceholder = Node.create({
   parseHTML() {
     return [
       {
-        tag: 'span[data-signature-placeholder]',
+        tag: 'div[data-signature-placeholder]',
       },
     ];
   },
 
   renderHTML({ HTMLAttributes }) {
     return [
-      'span',
+      'div',
       mergeAttributes(HTMLAttributes, {
         'data-signature-placeholder': '',
         'class': 'signature-placeholder-box',
         'contenteditable': 'false',
-        'draggable': 'true',
+        'data-drag-handle': '',
       }),
       [
-        'span',
+        'div',
         { class: 'signature-placeholder-inner' },
         [
           'span',
