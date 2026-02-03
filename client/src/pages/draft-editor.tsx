@@ -2,15 +2,18 @@
  * Averox Legal - Court Case Management System
  * Copyright (c) 2024 Averox Ltd. All rights reserved.
  * 
- * Draft Editor Page
+ * Advanced Draft Editor Page
  * 
- * Full-featured document editor with:
- * - TipTap rich text editor (Word-like experience)
- * - Real-time collaboration indicators
- * - Version history sidebar
- * - Comments panel with threading
- * - Approval workflow actions
- * - Digital signature modal
+ * Enterprise-grade document editor with:
+ * - TipTap rich text editor with comprehensive formatting
+ * - Font size, font family, text color, highlight color
+ * - Tables, links, subscript/superscript
+ * - Export to Word (.docx) and PDF
+ * - Real-time collaboration panel (always visible)
+ * - Version history with restore
+ * - Threaded comments
+ * - Approval workflow with signatures
+ * - Zoom controls and print functionality
  * 
  * @module pages/draft-editor
  * @author Averox Ltd Development Team
@@ -19,13 +22,23 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, useLocation, Link } from "wouter";
-import { useEditor, EditorContent, BubbleMenu } from "@tiptap/react";
+import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
 import TextAlign from "@tiptap/extension-text-align";
 import Placeholder from "@tiptap/extension-placeholder";
 import Highlight from "@tiptap/extension-highlight";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { TextStyle } from "@tiptap/extension-text-style";
+import Color from "@tiptap/extension-color";
+import FontFamily from "@tiptap/extension-font-family";
+import Subscript from "@tiptap/extension-subscript";
+import Superscript from "@tiptap/extension-superscript";
+import TipTapLink from "@tiptap/extension-link";
+import { Table } from "@tiptap/extension-table";
+import TableRow from "@tiptap/extension-table-row";
+import TableCell from "@tiptap/extension-table-cell";
+import TableHeader from "@tiptap/extension-table-header";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -36,13 +49,19 @@ import { Separator } from "@/components/ui/separator";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Sheet,
   SheetContent,
-  SheetDescription,
   SheetHeader,
   SheetTitle,
-  SheetTrigger,
 } from "@/components/ui/sheet";
 import {
   Dialog,
@@ -58,6 +77,9 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
   Tooltip,
@@ -102,18 +124,42 @@ import {
   Clock,
   PenLine,
   Eye,
-  Edit,
-  Plus,
-  Trash2,
   Check,
   X,
   Share2,
   Copy,
-  ExternalLink
+  Download,
+  FileType,
+  Printer,
+  ZoomIn,
+  ZoomOut,
+  Type,
+  Palette,
+  LinkIcon,
+  Unlink,
+  Table as TableIcon,
+  Subscript as SubscriptIcon,
+  Superscript as SuperscriptIcon,
+  Quote,
+  Code,
+  Heading1,
+  Heading2,
+  Heading3,
+  ChevronDown,
+  Minus,
+  Plus,
+  RotateCcw,
+  UserCheck,
+  Edit3,
+  Eye as EyeIcon
 } from "lucide-react";
 import { formatDate, cn } from "@/lib/utils";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType } from "docx";
+import { saveAs } from "file-saver";
+import html2canvas from "html2canvas";
+import jsPDF from "jspdf";
 
 type DraftStatus = "draft" | "submitted" | "under_review" | "approved" | "rejected" | "signed" | "finalized";
 
@@ -206,26 +252,78 @@ const statusConfig: Record<DraftStatus, { label: string; color: string; icon: ty
   finalized: { label: "Finalized", color: "bg-green-700", icon: CheckCircle },
 };
 
+const fontFamilies = [
+  { value: "Inter", label: "Inter" },
+  { value: "Arial", label: "Arial" },
+  { value: "Times New Roman", label: "Times New Roman" },
+  { value: "Georgia", label: "Georgia" },
+  { value: "Courier New", label: "Courier New" },
+  { value: "Verdana", label: "Verdana" },
+  { value: "Roboto", label: "Roboto" },
+];
+
+const fontSizes = [
+  { value: "10px", label: "10" },
+  { value: "12px", label: "12" },
+  { value: "14px", label: "14" },
+  { value: "16px", label: "16" },
+  { value: "18px", label: "18" },
+  { value: "20px", label: "20" },
+  { value: "24px", label: "24" },
+  { value: "28px", label: "28" },
+  { value: "32px", label: "32" },
+  { value: "36px", label: "36" },
+  { value: "48px", label: "48" },
+];
+
+const textColors = [
+  "#000000", "#374151", "#6B7280", "#DC2626", "#EA580C", "#D97706", 
+  "#65A30D", "#16A34A", "#0D9488", "#0284C7", "#2563EB", "#7C3AED", "#DB2777"
+];
+
+const highlightColors = [
+  "#FEF08A", "#FDE68A", "#FED7AA", "#FECACA", "#E9D5FF", "#BFDBFE", "#A7F3D0", "#D1FAE5"
+];
+
+const FontSizeExtension = TextStyle.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      fontSize: {
+        default: null,
+        parseHTML: (element: HTMLElement) => element.style.fontSize,
+        renderHTML: (attributes: Record<string, string>) => {
+          if (!attributes.fontSize) return {};
+          return { style: `font-size: ${attributes.fontSize}` };
+        },
+      },
+    };
+  },
+});
+
 export default function DraftEditorPage() {
   const { id } = useParams<{ id: string }>();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  const [activeTab, setActiveTab] = useState<"history" | "comments" | "collaborators">("history");
+  const editorRef = useRef<HTMLDivElement>(null);
+  const [activeTab, setActiveTab] = useState<"history" | "comments">("history");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"saved" | "saving" | "unsaved">("saved");
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
+  const [zoom, setZoom] = useState(100);
+  const [showCollabPanel, setShowCollabPanel] = useState(true);
   
-  // Dialogs
   const [submitDialogOpen, setSubmitDialogOpen] = useState(false);
   const [approveDialogOpen, setApproveDialogOpen] = useState(false);
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
   const [signDialogOpen, setSignDialogOpen] = useState(false);
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
   const [rejectionReason, setRejectionReason] = useState("");
   const [newComment, setNewComment] = useState("");
   const [changeNotes, setChangeNotes] = useState("");
+  const [linkUrl, setLinkUrl] = useState("");
 
-  // Signature state
   const signatureCanvasRef = useRef<HTMLCanvasElement>(null);
   const [signatureType, setSignatureType] = useState<"drawn" | "typed">("drawn");
   const [typedSignature, setTypedSignature] = useState("");
@@ -245,11 +343,45 @@ export default function DraftEditorPage() {
 
   const editor = useEditor({
     extensions: [
-      StarterKit,
-      Underline,
+      StarterKit.configure({
+        heading: {
+          levels: [1, 2, 3],
+        },
+      }),
+      Underline.configure({
+        HTMLAttributes: {},
+      }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       Placeholder.configure({ placeholder: "Start writing your document..." }),
-      Highlight,
+      Highlight.configure({ multicolor: true }),
+      FontSizeExtension,
+      Color,
+      FontFamily,
+      Subscript,
+      Superscript,
+      TipTapLink.configure({
+        openOnClick: false,
+        HTMLAttributes: {
+          class: "text-primary underline cursor-pointer",
+        },
+      }),
+      Table.configure({
+        resizable: true,
+        HTMLAttributes: {
+          class: "border-collapse border border-border",
+        },
+      }),
+      TableRow,
+      TableHeader.configure({
+        HTMLAttributes: {
+          class: "border border-border bg-muted p-2 font-bold",
+        },
+      }),
+      TableCell.configure({
+        HTMLAttributes: {
+          class: "border border-border p-2",
+        },
+      }),
     ],
     content: currentVersion?.content || "",
     editable: canEdit,
@@ -260,14 +392,12 @@ export default function DraftEditorPage() {
     },
   });
 
-  // Update editor content when draft loads
   useEffect(() => {
     if (editor && currentVersion?.content && editor.getHTML() !== currentVersion.content) {
       editor.commands.setContent(currentVersion.content);
     }
   }, [currentVersion?.content, editor]);
 
-  // Update editable state
   useEffect(() => {
     if (editor) {
       editor.setEditable(canEdit);
@@ -291,9 +421,7 @@ export default function DraftEditorPage() {
   });
 
   const submitMutation = useMutation({
-    mutationFn: async () => {
-      return apiRequest("POST", `/api/drafts/${id}/submit`);
-    },
+    mutationFn: async () => apiRequest("POST", `/api/drafts/${id}/submit`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/drafts", id] });
       setSubmitDialogOpen(false);
@@ -305,9 +433,7 @@ export default function DraftEditorPage() {
   });
 
   const approveMutation = useMutation({
-    mutationFn: async () => {
-      return apiRequest("POST", `/api/drafts/${id}/approve`);
-    },
+    mutationFn: async () => apiRequest("POST", `/api/drafts/${id}/approve`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/drafts", id] });
       setApproveDialogOpen(false);
@@ -319,9 +445,7 @@ export default function DraftEditorPage() {
   });
 
   const rejectMutation = useMutation({
-    mutationFn: async () => {
-      return apiRequest("POST", `/api/drafts/${id}/reject`, { reason: rejectionReason });
-    },
+    mutationFn: async () => apiRequest("POST", `/api/drafts/${id}/reject`, { reason: rejectionReason }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/drafts", id] });
       setRejectDialogOpen(false);
@@ -353,9 +477,7 @@ export default function DraftEditorPage() {
   });
 
   const addCommentMutation = useMutation({
-    mutationFn: async (content: string) => {
-      return apiRequest("POST", `/api/drafts/${id}/comments`, { content });
-    },
+    mutationFn: async (content: string) => apiRequest("POST", `/api/drafts/${id}/comments`, { content }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/drafts", id] });
       setNewComment("");
@@ -367,9 +489,7 @@ export default function DraftEditorPage() {
   });
 
   const resolveCommentMutation = useMutation({
-    mutationFn: async (commentId: string) => {
-      return apiRequest("PUT", `/api/drafts/${id}/comments/${commentId}/resolve`);
-    },
+    mutationFn: async (commentId: string) => apiRequest("PUT", `/api/drafts/${id}/comments/${commentId}/resolve`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/drafts", id] });
       toast({ title: "Comment resolved" });
@@ -377,10 +497,8 @@ export default function DraftEditorPage() {
   });
 
   const shareMutation = useMutation({
-    mutationFn: async () => {
-      return apiRequest("POST", `/api/drafts/${id}/share`, { isPublic: true });
-    },
-    onSuccess: (data: { shareToken: string; shareUrl: string }) => {
+    mutationFn: async () => apiRequest("POST", `/api/drafts/${id}/share`, { isPublic: true }),
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/drafts", id] });
       toast({ title: "Share link created" });
     },
@@ -395,7 +513,248 @@ export default function DraftEditorPage() {
     });
   };
 
-  // Signature canvas handlers
+  const setFontSize = (size: string) => {
+    editor?.chain().focus().setMark('textStyle', { fontSize: size }).run();
+  };
+
+  const setFontFamily_ = (font: string) => {
+    editor?.chain().focus().setFontFamily(font).run();
+  };
+
+  const setTextColor = (color: string) => {
+    editor?.chain().focus().setColor(color).run();
+  };
+
+  const setHighlightColor = (color: string) => {
+    editor?.chain().focus().setHighlight({ color }).run();
+  };
+
+  const insertLink = () => {
+    if (!linkUrl) return;
+    editor?.chain().focus().extendMarkRange('link').setLink({ href: linkUrl }).run();
+    setLinkDialogOpen(false);
+    setLinkUrl("");
+  };
+
+  const removeLink = () => {
+    editor?.chain().focus().unsetLink().run();
+  };
+
+  const insertTable = () => {
+    editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+  };
+
+  const parseHtmlToDocx = (html: string): Paragraph[] => {
+    const paragraphs: Paragraph[] = [];
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(html, 'text/html');
+    
+    const processNode = (node: Node): TextRun[] => {
+      const runs: TextRun[] = [];
+      
+      if (node.nodeType === Node.TEXT_NODE) {
+        const text = node.textContent || '';
+        if (text.trim()) {
+          runs.push(new TextRun(text));
+        }
+      } else if (node.nodeType === Node.ELEMENT_NODE) {
+        const element = node as Element;
+        const tagName = element.tagName.toLowerCase();
+        
+        if (tagName === 'br') {
+          runs.push(new TextRun({ text: '', break: 1 }));
+        } else {
+          const childRuns: TextRun[] = [];
+          element.childNodes.forEach(child => {
+            childRuns.push(...processNode(child));
+          });
+          
+          childRuns.forEach(run => {
+            const options: any = { text: (run as any).text || '' };
+            
+            if (tagName === 'strong' || tagName === 'b') options.bold = true;
+            if (tagName === 'em' || tagName === 'i') options.italics = true;
+            if (tagName === 'u') options.underline = {};
+            if (tagName === 's' || tagName === 'strike') options.strike = true;
+            if (tagName === 'sub') options.subScript = true;
+            if (tagName === 'sup') options.superScript = true;
+            if (tagName === 'code') options.font = { name: 'Courier New' };
+            
+            const style = element.getAttribute('style');
+            if (style) {
+              const colorMatch = style.match(/color:\s*([^;]+)/);
+              if (colorMatch) options.color = colorMatch[1].replace('#', '');
+              const fontSizeMatch = style.match(/font-size:\s*(\d+)px/);
+              if (fontSizeMatch) options.size = parseInt(fontSizeMatch[1]) * 2;
+            }
+            
+            runs.push(new TextRun(options));
+          });
+        }
+      }
+      
+      return runs;
+    };
+    
+    const processBlock = (element: Element): void => {
+      const tagName = element.tagName.toLowerCase();
+      
+      if (tagName === 'h1') {
+        paragraphs.push(new Paragraph({
+          children: processNode(element),
+          heading: HeadingLevel.HEADING_1,
+          spacing: { after: 200 },
+        }));
+      } else if (tagName === 'h2') {
+        paragraphs.push(new Paragraph({
+          children: processNode(element),
+          heading: HeadingLevel.HEADING_2,
+          spacing: { after: 200 },
+        }));
+      } else if (tagName === 'h3') {
+        paragraphs.push(new Paragraph({
+          children: processNode(element),
+          heading: HeadingLevel.HEADING_3,
+          spacing: { after: 200 },
+        }));
+      } else if (tagName === 'p') {
+        const style = element.getAttribute('style');
+        let alignment: typeof AlignmentType[keyof typeof AlignmentType] = AlignmentType.LEFT;
+        if (style?.includes('text-align: center')) alignment = AlignmentType.CENTER;
+        if (style?.includes('text-align: right')) alignment = AlignmentType.RIGHT;
+        if (style?.includes('text-align: justify')) alignment = AlignmentType.JUSTIFIED;
+        
+        paragraphs.push(new Paragraph({
+          children: processNode(element),
+          alignment,
+          spacing: { after: 200 },
+        }));
+      } else if (tagName === 'ul' || tagName === 'ol') {
+        element.querySelectorAll('li').forEach((li, index) => {
+          paragraphs.push(new Paragraph({
+            children: processNode(li),
+            bullet: tagName === 'ul' ? { level: 0 } : undefined,
+            numbering: tagName === 'ol' ? { reference: 'default-numbering', level: 0 } : undefined,
+            spacing: { after: 100 },
+          }));
+        });
+      } else if (tagName === 'blockquote') {
+        paragraphs.push(new Paragraph({
+          children: processNode(element),
+          indent: { left: 720 },
+          spacing: { after: 200 },
+        }));
+      } else {
+        element.childNodes.forEach(child => {
+          if (child.nodeType === Node.ELEMENT_NODE) {
+            processBlock(child as Element);
+          }
+        });
+      }
+    };
+    
+    doc.body.childNodes.forEach(child => {
+      if (child.nodeType === Node.ELEMENT_NODE) {
+        processBlock(child as Element);
+      }
+    });
+    
+    return paragraphs;
+  };
+
+  const exportToWord = async () => {
+    if (!draft || !editor) return;
+    
+    const htmlContent = editor.getHTML();
+    const contentParagraphs = parseHtmlToDocx(htmlContent);
+    
+    const doc = new Document({
+      numbering: {
+        config: [{
+          reference: 'default-numbering',
+          levels: [{
+            level: 0,
+            format: 'decimal',
+            text: '%1.',
+            alignment: AlignmentType.START,
+          }],
+        }],
+      },
+      sections: [{
+        properties: {},
+        children: [
+          new Paragraph({
+            text: draft.title,
+            heading: HeadingLevel.TITLE,
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 400 },
+          }),
+          new Paragraph({
+            children: [
+              new TextRun({ text: 'Document Type: ', bold: true }),
+              new TextRun(draft.documentType),
+            ],
+            spacing: { after: 100 },
+          }),
+          new Paragraph({
+            children: [
+              new TextRun({ text: 'Status: ', bold: true }),
+              new TextRun(statusConfig[draft.status].label),
+            ],
+            spacing: { after: 100 },
+          }),
+          new Paragraph({
+            children: [
+              new TextRun({ text: 'Created: ', bold: true }),
+              new TextRun(formatDate(draft.createdAt)),
+            ],
+            spacing: { after: 400 },
+          }),
+          ...contentParagraphs,
+        ],
+      }],
+    });
+
+    const blob = await Packer.toBlob(doc);
+    saveAs(blob, `${draft.title.replace(/\s+/g, '_')}.docx`);
+    toast({ title: "Exported", description: "Document exported to Word format with formatting preserved." });
+  };
+
+  const exportToPdf = async () => {
+    if (!editorRef.current || !draft) return;
+    
+    const canvas = await html2canvas(editorRef.current, {
+      scale: 2,
+      useCORS: true,
+      logging: false,
+    });
+    
+    const imgData = canvas.toDataURL('image/png');
+    const pdf = new jsPDF('p', 'mm', 'a4');
+    const imgWidth = 210;
+    const pageHeight = 295;
+    const imgHeight = (canvas.height * imgWidth) / canvas.width;
+    let heightLeft = imgHeight;
+    let position = 0;
+
+    pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+    heightLeft -= pageHeight;
+
+    while (heightLeft >= 0) {
+      position = heightLeft - imgHeight;
+      pdf.addPage();
+      pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+      heightLeft -= pageHeight;
+    }
+
+    pdf.save(`${draft.title.replace(/\s+/g, '_')}.pdf`);
+    toast({ title: "Exported", description: "Document exported to PDF format." });
+  };
+
+  const handlePrint = () => {
+    window.print();
+  };
+
   const startDrawing = useCallback((e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
     const canvas = signatureCanvasRef.current;
     if (!canvas) return;
@@ -459,6 +818,13 @@ export default function DraftEditorPage() {
     }
   };
 
+  const restoreVersion = (version: DraftVersion) => {
+    if (!editor) return;
+    editor.commands.setContent(version.content);
+    setSaveStatus("unsaved");
+    toast({ title: "Version restored", description: `Restored to version ${version.versionNumber}. Save to keep changes.` });
+  };
+
   if (isLoading) {
     return <DraftEditorSkeleton />;
   }
@@ -481,13 +847,12 @@ export default function DraftEditorPage() {
   const StatusIcon = statusInfo.icon;
 
   return (
-    <div className="flex h-[calc(100vh-64px)]">
-      {/* Main Editor Area */}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Header */}
-        <div className="border-b p-4 flex items-center justify-between bg-background">
-          <div className="flex items-center gap-4">
-            <Button variant="ghost" size="icon" onClick={() => setLocation("/drafts")}>
+    <div className="flex h-[calc(100vh-64px)] print:h-auto">
+      <div className="flex-1 flex flex-col overflow-hidden print:overflow-visible">
+        {/* Header Bar */}
+        <div className="border-b p-3 flex items-center justify-between bg-background print:hidden">
+          <div className="flex items-center gap-3">
+            <Button variant="ghost" size="icon" onClick={() => setLocation("/drafts")} data-testid="button-back">
               <ArrowLeft className="h-4 w-4" />
             </Button>
             <div>
@@ -525,17 +890,17 @@ export default function DraftEditorPage() {
             {canSubmit && (
               <Button variant="outline" onClick={() => setSubmitDialogOpen(true)} data-testid="button-submit">
                 <Send className="h-4 w-4 mr-2" />
-                Submit for Approval
+                Submit
               </Button>
             )}
             
             {canApprove && (
               <>
-                <Button variant="outline" onClick={() => setApproveDialogOpen(true)} data-testid="button-approve">
+                <Button variant="outline" onClick={() => setApproveDialogOpen(true)} data-testid="button-approve" className="text-green-600 border-green-600">
                   <CheckCircle className="h-4 w-4 mr-2" />
                   Approve
                 </Button>
-                <Button variant="outline" onClick={() => setRejectDialogOpen(true)} data-testid="button-reject">
+                <Button variant="outline" onClick={() => setRejectDialogOpen(true)} data-testid="button-reject" className="text-red-600 border-red-600">
                   <XCircle className="h-4 w-4 mr-2" />
                   Reject
                 </Button>
@@ -545,9 +910,33 @@ export default function DraftEditorPage() {
             {canSign && (
               <Button onClick={() => setSignDialogOpen(true)} data-testid="button-sign">
                 <FileSignature className="h-4 w-4 mr-2" />
-                Sign Document
+                Sign
               </Button>
             )}
+
+            {/* Export Menu */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" data-testid="button-export">
+                  <Download className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={exportToWord} data-testid="menu-export-word">
+                  <FileType className="h-4 w-4 mr-2" />
+                  Export to Word (.docx)
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={exportToPdf} data-testid="menu-export-pdf">
+                  <FileText className="h-4 w-4 mr-2" />
+                  Export to PDF
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={handlePrint} data-testid="menu-print">
+                  <Printer className="h-4 w-4 mr-2" />
+                  Print
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -564,17 +953,22 @@ export default function DraftEditorPage() {
                   <History className="h-4 w-4 mr-2" />
                   View History
                 </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setShowCollabPanel(!showCollabPanel)}>
+                  <Users className="h-4 w-4 mr-2" />
+                  {showCollabPanel ? "Hide" : "Show"} Collaboration Panel
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
         </div>
 
-        {/* Toolbar */}
+        {/* Enhanced Toolbar */}
         {canEdit && editor && (
-          <div className="border-b p-2 flex items-center gap-1 flex-wrap bg-muted/30">
+          <div className="border-b p-2 flex items-center gap-1 flex-wrap bg-muted/30 print:hidden">
+            {/* Undo/Redo */}
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()}>
+                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()} data-testid="button-undo">
                   <Undo className="h-4 w-4" />
                 </Button>
               </TooltipTrigger>
@@ -582,7 +976,7 @@ export default function DraftEditorPage() {
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().redo().run()} disabled={!editor.can().redo()}>
+                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().redo().run()} disabled={!editor.can().redo()} data-testid="button-redo">
                   <Redo className="h-4 w-4" />
                 </Button>
               </TooltipTrigger>
@@ -590,34 +984,93 @@ export default function DraftEditorPage() {
             </Tooltip>
             
             <Separator orientation="vertical" className="mx-1 h-6" />
+
+            {/* Font Family */}
+            <Select onValueChange={setFontFamily_} data-testid="select-font-family">
+              <SelectTrigger className="w-[130px] h-8">
+                <SelectValue placeholder="Font" />
+              </SelectTrigger>
+              <SelectContent>
+                {fontFamilies.map(font => (
+                  <SelectItem key={font.value} value={font.value} style={{ fontFamily: font.value }}>
+                    {font.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {/* Font Size */}
+            <Select onValueChange={setFontSize} data-testid="select-font-size">
+              <SelectTrigger className="w-[70px] h-8">
+                <SelectValue placeholder="Size" />
+              </SelectTrigger>
+              <SelectContent>
+                {fontSizes.map(size => (
+                  <SelectItem key={size.value} value={size.value}>
+                    {size.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {/* Heading Dropdown */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="gap-1" data-testid="button-heading">
+                  <Type className="h-4 w-4" />
+                  <ChevronDown className="h-3 w-3" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <DropdownMenuItem onClick={() => editor.chain().focus().setParagraph().run()}>
+                  <Type className="h-4 w-4 mr-2" />
+                  Normal Text
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}>
+                  <Heading1 className="h-4 w-4 mr-2" />
+                  Heading 1
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}>
+                  <Heading2 className="h-4 w-4 mr-2" />
+                  Heading 2
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}>
+                  <Heading3 className="h-4 w-4 mr-2" />
+                  Heading 3
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             
+            <Separator orientation="vertical" className="mx-1 h-6" />
+            
+            {/* Basic Formatting */}
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().toggleBold().run()} className={editor.isActive("bold") ? "bg-muted" : ""}>
+                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().toggleBold().run()} className={editor.isActive("bold") ? "bg-muted" : ""} data-testid="button-bold">
                   <Bold className="h-4 w-4" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Bold</TooltipContent>
+              <TooltipContent>Bold (Ctrl+B)</TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().toggleItalic().run()} className={editor.isActive("italic") ? "bg-muted" : ""}>
+                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().toggleItalic().run()} className={editor.isActive("italic") ? "bg-muted" : ""} data-testid="button-italic">
                   <Italic className="h-4 w-4" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Italic</TooltipContent>
+              <TooltipContent>Italic (Ctrl+I)</TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().toggleUnderline().run()} className={editor.isActive("underline") ? "bg-muted" : ""}>
+                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().toggleUnderline().run()} className={editor.isActive("underline") ? "bg-muted" : ""} data-testid="button-underline">
                   <UnderlineIcon className="h-4 w-4" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Underline</TooltipContent>
+              <TooltipContent>Underline (Ctrl+U)</TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().toggleStrike().run()} className={editor.isActive("strike") ? "bg-muted" : ""}>
+                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().toggleStrike().run()} className={editor.isActive("strike") ? "bg-muted" : ""} data-testid="button-strike">
                   <Strikethrough className="h-4 w-4" />
                 </Button>
               </TooltipTrigger>
@@ -625,18 +1078,79 @@ export default function DraftEditorPage() {
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().toggleHighlight().run()} className={editor.isActive("highlight") ? "bg-muted" : ""}>
-                  <Highlighter className="h-4 w-4" />
+                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().toggleSubscript().run()} className={editor.isActive("subscript") ? "bg-muted" : ""} data-testid="button-subscript">
+                  <SubscriptIcon className="h-4 w-4" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Highlight</TooltipContent>
+              <TooltipContent>Subscript</TooltipContent>
             </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().toggleSuperscript().run()} className={editor.isActive("superscript") ? "bg-muted" : ""} data-testid="button-superscript">
+                  <SuperscriptIcon className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Superscript</TooltipContent>
+            </Tooltip>
+
+            <Separator orientation="vertical" className="mx-1 h-6" />
+
+            {/* Text Color */}
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="ghost" size="icon" data-testid="button-text-color">
+                  <div className="flex flex-col items-center">
+                    <Type className="h-4 w-4" />
+                    <div className="h-0.5 w-4 bg-current mt-0.5" />
+                  </div>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-2">
+                <div className="grid grid-cols-7 gap-1">
+                  {textColors.map(color => (
+                    <button
+                      key={color}
+                      className="h-6 w-6 rounded border hover-elevate"
+                      style={{ backgroundColor: color }}
+                      onClick={() => setTextColor(color)}
+                      data-testid={`button-color-${color}`}
+                    />
+                  ))}
+                </div>
+              </PopoverContent>
+            </Popover>
+
+            {/* Highlight Color */}
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="ghost" size="icon" className={editor.isActive("highlight") ? "bg-muted" : ""} data-testid="button-highlight">
+                  <Highlighter className="h-4 w-4" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-2">
+                <div className="grid grid-cols-4 gap-1">
+                  {highlightColors.map(color => (
+                    <button
+                      key={color}
+                      className="h-6 w-6 rounded border hover-elevate"
+                      style={{ backgroundColor: color }}
+                      onClick={() => setHighlightColor(color)}
+                      data-testid={`button-highlight-${color}`}
+                    />
+                  ))}
+                </div>
+                <Button variant="ghost" size="sm" className="w-full mt-2" onClick={() => editor.chain().focus().unsetHighlight().run()}>
+                  Remove Highlight
+                </Button>
+              </PopoverContent>
+            </Popover>
             
             <Separator orientation="vertical" className="mx-1 h-6" />
             
+            {/* Lists */}
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().toggleBulletList().run()} className={editor.isActive("bulletList") ? "bg-muted" : ""}>
+                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().toggleBulletList().run()} className={editor.isActive("bulletList") ? "bg-muted" : ""} data-testid="button-bullet-list">
                   <List className="h-4 w-4" />
                 </Button>
               </TooltipTrigger>
@@ -644,18 +1158,37 @@ export default function DraftEditorPage() {
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().toggleOrderedList().run()} className={editor.isActive("orderedList") ? "bg-muted" : ""}>
+                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().toggleOrderedList().run()} className={editor.isActive("orderedList") ? "bg-muted" : ""} data-testid="button-ordered-list">
                   <ListOrdered className="h-4 w-4" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>Numbered List</TooltipContent>
             </Tooltip>
+
+            {/* Blockquote & Code */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().toggleBlockquote().run()} className={editor.isActive("blockquote") ? "bg-muted" : ""} data-testid="button-blockquote">
+                  <Quote className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Block Quote</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().toggleCode().run()} className={editor.isActive("code") ? "bg-muted" : ""} data-testid="button-code">
+                  <Code className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Inline Code</TooltipContent>
+            </Tooltip>
             
             <Separator orientation="vertical" className="mx-1 h-6" />
             
+            {/* Alignment */}
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().setTextAlign("left").run()} className={editor.isActive({ textAlign: "left" }) ? "bg-muted" : ""}>
+                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().setTextAlign("left").run()} className={editor.isActive({ textAlign: "left" }) ? "bg-muted" : ""} data-testid="button-align-left">
                   <AlignLeft className="h-4 w-4" />
                 </Button>
               </TooltipTrigger>
@@ -663,7 +1196,7 @@ export default function DraftEditorPage() {
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().setTextAlign("center").run()} className={editor.isActive({ textAlign: "center" }) ? "bg-muted" : ""}>
+                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().setTextAlign("center").run()} className={editor.isActive({ textAlign: "center" }) ? "bg-muted" : ""} data-testid="button-align-center">
                   <AlignCenter className="h-4 w-4" />
                 </Button>
               </TooltipTrigger>
@@ -671,7 +1204,7 @@ export default function DraftEditorPage() {
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().setTextAlign("right").run()} className={editor.isActive({ textAlign: "right" }) ? "bg-muted" : ""}>
+                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().setTextAlign("right").run()} className={editor.isActive({ textAlign: "right" }) ? "bg-muted" : ""} data-testid="button-align-right">
                   <AlignRight className="h-4 w-4" />
                 </Button>
               </TooltipTrigger>
@@ -679,36 +1212,237 @@ export default function DraftEditorPage() {
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().setTextAlign("justify").run()} className={editor.isActive({ textAlign: "justify" }) ? "bg-muted" : ""}>
+                <Button variant="ghost" size="icon" onClick={() => editor.chain().focus().setTextAlign("justify").run()} className={editor.isActive({ textAlign: "justify" }) ? "bg-muted" : ""} data-testid="button-align-justify">
                   <AlignJustify className="h-4 w-4" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>Justify</TooltipContent>
             </Tooltip>
+
+            <Separator orientation="vertical" className="mx-1 h-6" />
+
+            {/* Link */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon" onClick={() => setLinkDialogOpen(true)} className={editor.isActive("link") ? "bg-muted" : ""} data-testid="button-link">
+                  <LinkIcon className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Insert Link</TooltipContent>
+            </Tooltip>
+            {editor.isActive("link") && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="ghost" size="icon" onClick={removeLink} data-testid="button-unlink">
+                    <Unlink className="h-4 w-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Remove Link</TooltipContent>
+              </Tooltip>
+            )}
+
+            {/* Table */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon" onClick={insertTable} data-testid="button-table">
+                  <TableIcon className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Insert Table</TooltipContent>
+            </Tooltip>
+
+            <div className="flex-1" />
+
+            {/* Zoom Controls */}
+            <div className="flex items-center gap-1 border rounded-md px-1">
+              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setZoom(Math.max(50, zoom - 10))} data-testid="button-zoom-out">
+                <ZoomOut className="h-3 w-3" />
+              </Button>
+              <span className="text-xs w-10 text-center">{zoom}%</span>
+              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setZoom(Math.min(200, zoom + 10))} data-testid="button-zoom-in">
+                <ZoomIn className="h-3 w-3" />
+              </Button>
+              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setZoom(100)} data-testid="button-zoom-reset">
+                <RotateCcw className="h-3 w-3" />
+              </Button>
+            </div>
           </div>
         )}
 
-        {/* Editor Content */}
-        <div className="flex-1 overflow-auto p-6 bg-muted/20">
-          <div className="max-w-4xl mx-auto bg-background rounded-lg border shadow-sm p-8 min-h-[600px]">
-            {draft.rejectionReason && draft.status === "rejected" && (
-              <div className="mb-4 p-4 bg-destructive/10 border border-destructive/20 rounded-md">
-                <p className="text-sm font-medium text-destructive">Rejection Reason:</p>
-                <p className="text-sm text-destructive/80">{draft.rejectionReason}</p>
-              </div>
-            )}
-            <EditorContent 
-              editor={editor} 
-              className="prose prose-sm max-w-none dark:prose-invert min-h-[500px] focus:outline-none"
-            />
+        {/* Main Content Area with Optional Collab Panel */}
+        <div className="flex-1 flex overflow-hidden">
+          {/* Editor Content */}
+          <div className="flex-1 overflow-auto p-6 bg-muted/20 print:bg-white print:p-0">
+            <div 
+              ref={editorRef}
+              className="max-w-4xl mx-auto bg-background rounded-lg border shadow-sm p-8 min-h-[600px] print:border-0 print:shadow-none print:max-w-none"
+              style={{ transform: `scale(${zoom / 100})`, transformOrigin: 'top center' }}
+            >
+              {draft.rejectionReason && draft.status === "rejected" && (
+                <div className="mb-4 p-4 bg-destructive/10 border border-destructive/20 rounded-md print:hidden">
+                  <p className="text-sm font-medium text-destructive">Rejection Reason:</p>
+                  <p className="text-sm text-destructive/80">{draft.rejectionReason}</p>
+                </div>
+              )}
+              <EditorContent 
+                editor={editor} 
+                className="prose prose-sm max-w-none dark:prose-invert min-h-[500px] focus:outline-none [&_table]:border-collapse [&_td]:border [&_td]:border-border [&_td]:p-2 [&_th]:border [&_th]:border-border [&_th]:p-2 [&_th]:bg-muted"
+              />
+            </div>
           </div>
+
+          {/* Collaboration Panel - Always Visible */}
+          {showCollabPanel && (
+            <div className="w-72 border-l bg-background flex flex-col print:hidden">
+              <div className="p-3 border-b bg-muted/30">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-semibold flex items-center gap-2">
+                    <Users className="h-4 w-4" />
+                    Collaboration
+                  </h3>
+                  <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setShowCollabPanel(false)}>
+                    <X className="h-3 w-3" />
+                  </Button>
+                </div>
+              </div>
+
+              <ScrollArea className="flex-1">
+                {/* Team Members */}
+                <div className="p-3 border-b">
+                  <h4 className="text-sm font-medium mb-2 flex items-center gap-2">
+                    <Users className="h-3 w-3" />
+                    Team ({draft.collaborators?.length || 0})
+                  </h4>
+                  <div className="space-y-2">
+                    {/* Creator */}
+                    {draft.creator && (
+                      <div className="flex items-center gap-2 p-2 rounded-md bg-muted/50">
+                        <Avatar className="h-7 w-7">
+                          <AvatarFallback className="text-xs bg-primary text-primary-foreground">
+                            {draft.creator.fullName?.charAt(0) || "?"}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium truncate">{draft.creator.fullName}</p>
+                          <p className="text-xs text-muted-foreground">Owner</p>
+                        </div>
+                        <div className="h-2 w-2 rounded-full bg-green-500" title="Online" />
+                      </div>
+                    )}
+                    {draft.collaborators?.map((collab) => (
+                      <div key={collab.id} className="flex items-center gap-2 p-2 rounded-md hover-elevate">
+                        <Avatar className="h-7 w-7">
+                          <AvatarFallback className="text-xs">
+                            {collab.user?.fullName?.charAt(0) || "?"}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium truncate">{collab.user?.fullName}</p>
+                          <div className="flex gap-1 flex-wrap">
+                            {collab.canEdit && <Badge variant="secondary" className="text-[10px] px-1 py-0"><Edit3 className="h-2 w-2 mr-0.5" />Edit</Badge>}
+                            {collab.canApprove && <Badge variant="secondary" className="text-[10px] px-1 py-0"><UserCheck className="h-2 w-2 mr-0.5" />Approve</Badge>}
+                            {collab.canSign && <Badge variant="secondary" className="text-[10px] px-1 py-0"><PenLine className="h-2 w-2 mr-0.5" />Sign</Badge>}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Approval Status */}
+                <div className="p-3 border-b">
+                  <h4 className="text-sm font-medium mb-2 flex items-center gap-2">
+                    <CheckCircle className="h-3 w-3" />
+                    Approval Status
+                  </h4>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground">Status</span>
+                      <Badge className={cn(statusInfo.color, "text-white")}>{statusInfo.label}</Badge>
+                    </div>
+                    {draft.submittedAt && (
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-muted-foreground">Submitted</span>
+                        <span>{formatDate(draft.submittedAt)}</span>
+                      </div>
+                    )}
+                    {draft.approvedAt && (
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-muted-foreground">Approved</span>
+                        <span className="text-green-600">{formatDate(draft.approvedAt)}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Signatures */}
+                {draft.requiresSignature && (
+                  <div className="p-3 border-b">
+                    <h4 className="text-sm font-medium mb-2 flex items-center gap-2">
+                      <FileSignature className="h-3 w-3" />
+                      Signatures ({draft.signatureCount}/{draft.requiredSignatures})
+                    </h4>
+                    <div className="space-y-2">
+                      {draft.signatures?.map((sig) => (
+                        <div key={sig.id} className="flex items-center gap-2 p-2 rounded-md bg-green-500/10 border border-green-500/20">
+                          <Avatar className="h-6 w-6">
+                            <AvatarFallback className="text-xs bg-green-500 text-white">
+                              {sig.signer?.fullName?.charAt(0) || sig.signerName?.charAt(0) || "?"}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium truncate">{sig.signer?.fullName || sig.signerName}</p>
+                            <p className="text-xs text-muted-foreground">{formatDate(sig.signedAt)}</p>
+                          </div>
+                          <Check className="h-4 w-4 text-green-500" />
+                        </div>
+                      ))}
+                      {draft.signatureCount < draft.requiredSignatures && (
+                        <p className="text-xs text-muted-foreground">
+                          {draft.requiredSignatures - draft.signatureCount} more signature(s) required
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Comments Preview */}
+                <div className="p-3">
+                  <div className="flex items-center justify-between mb-2">
+                    <h4 className="text-sm font-medium flex items-center gap-2">
+                      <MessageSquare className="h-3 w-3" />
+                      Comments ({draft.comments?.filter(c => c.status === "open").length || 0})
+                    </h4>
+                    <Button variant="ghost" size="sm" className="h-6 text-xs" onClick={() => { setActiveTab("comments"); setSidebarOpen(true); }}>
+                      View All
+                    </Button>
+                  </div>
+                  <div className="space-y-2">
+                    {draft.comments?.slice(0, 3).map((comment) => (
+                      <div key={comment.id} className={cn("p-2 rounded-md border text-xs", comment.status === "resolved" && "opacity-60")}>
+                        <div className="flex items-center gap-1 mb-1">
+                          <span className="font-medium">{comment.author?.fullName}</span>
+                          {comment.status === "resolved" && <Check className="h-3 w-3 text-green-500" />}
+                        </div>
+                        <p className="text-muted-foreground line-clamp-2">{comment.content}</p>
+                      </div>
+                    ))}
+                    {(!draft.comments || draft.comments.length === 0) && (
+                      <p className="text-xs text-muted-foreground">No comments yet</p>
+                    )}
+                  </div>
+                </div>
+              </ScrollArea>
+            </div>
+          )}
         </div>
 
-        {/* Footer with word count */}
-        <div className="border-t p-2 flex items-center justify-between text-sm text-muted-foreground bg-background">
+        {/* Footer */}
+        <div className="border-t p-2 flex items-center justify-between text-sm text-muted-foreground bg-background print:hidden">
           <div className="flex items-center gap-4">
             <span>Version {currentVersion?.versionNumber || 1}</span>
             <span>{currentVersion?.wordCount || 0} words</span>
+            <span>Zoom: {zoom}%</span>
           </div>
           <div className="flex items-center gap-4">
             <Button variant="ghost" size="sm" onClick={() => { setActiveTab("history"); setSidebarOpen(true); }}>
@@ -719,21 +1453,26 @@ export default function DraftEditorPage() {
               <MessageSquare className="h-4 w-4 mr-1" />
               Comments ({draft.comments?.filter(c => c.status === "open").length || 0})
             </Button>
+            {!showCollabPanel && (
+              <Button variant="ghost" size="sm" onClick={() => setShowCollabPanel(true)}>
+                <Users className="h-4 w-4 mr-1" />
+                Show Team
+              </Button>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Sidebar Sheet */}
+      {/* Sidebar Sheet for History & Comments */}
       <Sheet open={sidebarOpen} onOpenChange={setSidebarOpen}>
         <SheetContent className="w-[400px] sm:w-[500px]">
           <SheetHeader>
             <SheetTitle>Document Details</SheetTitle>
           </SheetHeader>
           <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)} className="mt-4">
-            <TabsList className="grid w-full grid-cols-3">
-              <TabsTrigger value="history">History</TabsTrigger>
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="history">Version History</TabsTrigger>
               <TabsTrigger value="comments">Comments</TabsTrigger>
-              <TabsTrigger value="collaborators">Team</TabsTrigger>
             </TabsList>
             
             <TabsContent value="history" className="mt-4">
@@ -749,11 +1488,19 @@ export default function DraftEditorPage() {
                               <Badge variant="secondary" className="ml-2">Current</Badge>
                             )}
                           </div>
-                          <span className="text-xs text-muted-foreground">{formatDate(version.createdAt)}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-muted-foreground">{formatDate(version.createdAt)}</span>
+                            {version.id !== draft.currentVersionId && canEdit && (
+                              <Button variant="ghost" size="sm" className="h-6 text-xs" onClick={() => restoreVersion(version)}>
+                                <RotateCcw className="h-3 w-3 mr-1" />
+                                Restore
+                              </Button>
+                            )}
+                          </div>
                         </div>
                         <p className="text-xs text-muted-foreground mt-1">{version.wordCount} words</p>
                         {version.changeNotes && (
-                          <p className="text-sm mt-2">{version.changeNotes}</p>
+                          <p className="text-sm mt-2 text-muted-foreground italic">"{version.changeNotes}"</p>
                         )}
                       </CardContent>
                     </Card>
@@ -803,39 +1550,6 @@ export default function DraftEditorPage() {
                   </div>
                 </ScrollArea>
               </div>
-            </TabsContent>
-            
-            <TabsContent value="collaborators" className="mt-4">
-              <ScrollArea className="h-[calc(100vh-220px)]">
-                <div className="space-y-3">
-                  {draft.collaborators?.map((collab) => (
-                    <Card key={collab.id}>
-                      <CardContent className="p-3">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <Avatar className="h-8 w-8">
-                              <AvatarFallback>
-                                {collab.user?.fullName?.charAt(0) || "?"}
-                              </AvatarFallback>
-                            </Avatar>
-                            <div>
-                              <p className="font-medium">{collab.user?.fullName}</p>
-                              <p className="text-xs text-muted-foreground">{collab.user?.email}</p>
-                            </div>
-                          </div>
-                          <Badge variant="outline">{collab.role}</Badge>
-                        </div>
-                        <div className="flex gap-2 mt-2">
-                          {collab.canEdit && <Badge variant="secondary" className="text-xs">Edit</Badge>}
-                          {collab.canComment && <Badge variant="secondary" className="text-xs">Comment</Badge>}
-                          {collab.canApprove && <Badge variant="secondary" className="text-xs">Approve</Badge>}
-                          {collab.canSign && <Badge variant="secondary" className="text-xs">Sign</Badge>}
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              </ScrollArea>
             </TabsContent>
           </Tabs>
         </SheetContent>
@@ -941,7 +1655,7 @@ export default function DraftEditorPage() {
                 placeholder="Type your full name as signature"
                 value={typedSignature}
                 onChange={(e) => setTypedSignature(e.target.value)}
-                className="text-2xl font-signature h-20 text-center"
+                className="text-2xl h-20 text-center"
                 style={{ fontFamily: "cursive" }}
               />
             </TabsContent>
@@ -987,6 +1701,29 @@ export default function DraftEditorPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Link Dialog */}
+      <Dialog open={linkDialogOpen} onOpenChange={setLinkDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Insert Link</DialogTitle>
+            <DialogDescription>
+              Enter the URL for the link.
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            placeholder="https://example.com"
+            value={linkUrl}
+            onChange={(e) => setLinkUrl(e.target.value)}
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setLinkDialogOpen(false)}>Cancel</Button>
+            <Button onClick={insertLink} disabled={!linkUrl}>
+              Insert Link
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -1010,13 +1747,23 @@ function DraftEditorSkeleton() {
         </div>
         <div className="border-b p-2">
           <div className="flex gap-1">
-            {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((i) => (
               <Skeleton key={i} className="h-8 w-8" />
             ))}
           </div>
         </div>
-        <div className="flex-1 p-6">
-          <Skeleton className="max-w-4xl mx-auto h-full rounded-lg" />
+        <div className="flex-1 flex">
+          <div className="flex-1 p-6">
+            <Skeleton className="max-w-4xl mx-auto h-full rounded-lg" />
+          </div>
+          <div className="w-72 border-l p-4">
+            <Skeleton className="h-6 w-32 mb-4" />
+            <div className="space-y-2">
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-16 w-full" />
+              ))}
+            </div>
+          </div>
         </div>
       </div>
     </div>

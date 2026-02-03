@@ -42,10 +42,29 @@ The application is built with a client-server architecture. The frontend is deve
     - **Severity Filtering**: Filter events by severity level before forwarding
     - **Webhook Testing**: Test connectivity to SIEM endpoints
     - **Delivery Tracking**: Monitor webhook delivery status and failures
--   **Case Drafting System**: Full-featured document drafting with collaboration and workflow:
-    - **Rich Text Editor**: TipTap-based Word-like editor with formatting toolbar (bold, italic, underline, headings, lists, links, tables, text alignment, undo/redo)
+-   **Case Drafting System**: Enterprise-grade document drafting with collaboration and workflow:
+    - **Advanced Rich Text Editor**: TipTap-based Word-like editor with comprehensive formatting:
+      - Font family selector (Inter, Arial, Times New Roman, Georgia, Courier New, Verdana, Roboto)
+      - Font size selector (10px to 48px)
+      - Heading levels (H1, H2, H3, Normal Text)
+      - Text formatting (Bold, Italic, Underline, Strikethrough, Subscript, Superscript)
+      - Text color picker (13 colors) and highlight color picker (8 colors)
+      - Lists (bullet and numbered), blockquotes, and inline code
+      - Text alignment (left, center, right, justify)
+      - Link insertion and table insertion
+      - Undo/Redo functionality
+      - Zoom controls (in/out/reset, 50%-200%)
+    - **Document Export**: Export documents with formatting preserved:
+      - Export to Word (.docx) with headings, bold, italic, lists, and alignment
+      - Export to PDF with visual layout
+      - Print functionality
+    - **Collaboration Panel**: Always-visible sidebar showing:
+      - Team members with permission badges (Edit, Approve, Sign)
+      - Approval status with dates
+      - Signature progress tracking
+      - Comments preview with quick access to full comments
     - **Version Control**: Automatic version history with ability to view and restore previous versions
-    - **Threaded Comments**: Position-anchored comments with threading support for collaborative review
+    - **Threaded Comments**: Comments with threading support for collaborative review
     - **Approval Workflow**: Submit drafts for review with sequential approval process (submit→under_review→approved/rejected)
     - **Status Tracking**: Draft statuses include draft, submitted, under_review, approved, rejected, signed, finalized
 -   **Built-in eSigning Solution**: Native electronic signature capabilities (NOT third-party integration):
