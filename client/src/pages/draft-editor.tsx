@@ -22,7 +22,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, useLocation, Link } from "wouter";
-import { useEditor, EditorContent } from "@tiptap/react";
+import { useEditor, EditorContent, NodeViewWrapper, NodeViewProps, ReactNodeViewRenderer } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
 import TextAlign from "@tiptap/extension-text-align";
@@ -39,6 +39,7 @@ import TableRow from "@tiptap/extension-table-row";
 import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
 import { Node, mergeAttributes } from "@tiptap/core";
+import { GripVertical } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -165,8 +166,38 @@ import { saveAs } from "file-saver";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 
+// React component for signature placeholder with drag handle
+const SignaturePlaceholderComponent = ({ node, selected, deleteNode }: NodeViewProps) => {
+  return (
+    <NodeViewWrapper className="signature-placeholder-wrapper">
+      <div 
+        className={cn(
+          "signature-placeholder-box",
+          selected && "signature-placeholder-selected"
+        )}
+        data-signature-placeholder=""
+        data-testid={`signature-placeholder-${node.attrs.signatoryId}`}
+      >
+        <div 
+          className="signature-drag-handle" 
+          data-drag-handle=""
+          contentEditable={false}
+        >
+          <GripVertical className="h-4 w-4" />
+        </div>
+        <div className="signature-placeholder-inner">
+          <span className="signature-placeholder-icon">X</span>
+          <span className="signature-placeholder-text">
+            {node.attrs.signatoryName || 'Signatory'}
+          </span>
+        </div>
+      </div>
+    </NodeViewWrapper>
+  );
+};
+
 // Custom TipTap extension for signature placeholder box
-// Using block-level node for proper drag-and-drop support
+// Using ReactNodeViewRenderer for proper drag-and-drop support
 const SignaturePlaceholder = Node.create({
   name: 'signaturePlaceholder',
   group: 'block',
@@ -197,7 +228,6 @@ const SignaturePlaceholder = Node.create({
         'data-signature-placeholder': '',
         'class': 'signature-placeholder-box',
         'contenteditable': 'false',
-        'data-drag-handle': '',
       }),
       [
         'div',
@@ -214,6 +244,10 @@ const SignaturePlaceholder = Node.create({
         ],
       ],
     ];
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(SignaturePlaceholderComponent);
   },
 
   addKeyboardShortcuts() {
