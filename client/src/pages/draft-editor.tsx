@@ -620,19 +620,40 @@ export default function DraftEditorPage() {
     editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
   };
 
-  const insertSignaturePlaceholder = () => {
+  const insertSignaturePlaceholder = (signatory: { id: string; name: string; email?: string }) => {
     if (!editor) return;
-    const signatureId = `sig-${Date.now()}`;
-    const signatureHtml = `
-      <div class="signature-placeholder" data-signature-id="${signatureId}" data-type="signature-field">
-        <div class="signature-placeholder-content">
-          <span class="signature-placeholder-icon">[Sign]</span>
-          <span class="signature-placeholder-text">Signature Required Here</span>
-          <span class="signature-placeholder-hint">Click to sign when document is ready</span>
-        </div>
-      </div>
-    `;
+    const signatureId = `sig-${signatory.id}-${Date.now()}`;
+    const signatureHtml = `<span class="signature-placeholder" data-signature-id="${signatureId}" data-signatory-id="${signatory.id}" data-type="signature-field" contenteditable="false"><span class="signature-placeholder-label">Sign:</span><span class="signature-placeholder-name">${signatory.name}</span></span>`;
     editor.chain().focus().insertContent(signatureHtml).run();
+  };
+  
+  // Get all signatories (from signatures array - those who need to sign)
+  const getSignatories = () => {
+    const signatories: { id: string; name: string; email?: string }[] = [];
+    
+    // Add signatories from signatures array (those who need to sign but haven't yet)
+    draft?.signatures?.forEach((sig: any) => {
+      if (!sig.signedAt) {
+        signatories.push({
+          id: sig.signerId || sig.id,
+          name: sig.signer?.fullName || sig.signerName || "Unknown",
+          email: sig.signer?.email || sig.signerEmail
+        });
+      }
+    });
+    
+    // If no pending signatories, show all from draft (for placement before signing)
+    if (signatories.length === 0 && draft?.signatures) {
+      draft.signatures.forEach((sig: any) => {
+        signatories.push({
+          id: sig.signerId || sig.id,
+          name: sig.signer?.fullName || sig.signerName || "Unknown",
+          email: sig.signer?.email || sig.signerEmail
+        });
+      });
+    }
+    
+    return signatories;
   };
 
   const parseHtmlToDocx = (html: string): Paragraph[] => {
@@ -1344,23 +1365,52 @@ export default function DraftEditorPage() {
 
             <Separator orientation="vertical" className="mx-1 h-6" />
 
-            {/* Signature Placeholder */}
+            {/* Signature Placeholder Dropdown */}
             {draft?.requiresSignature && (
-              <Tooltip>
-                <TooltipTrigger asChild>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
                   <Button 
                     variant="ghost" 
                     size="sm"
-                    onClick={insertSignaturePlaceholder} 
                     className="gap-1"
                     data-testid="button-insert-signature"
                   >
                     <FileSignature className="h-4 w-4" />
-                    <span className="text-xs">Sign Here</span>
+                    <span className="text-xs">eSign</span>
+                    <ChevronDown className="h-3 w-3" />
                   </Button>
-                </TooltipTrigger>
-                <TooltipContent>Insert Signature Placeholder</TooltipContent>
-              </Tooltip>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  {getSignatories().length > 0 ? (
+                    <>
+                      <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+                        Insert signature field for:
+                      </div>
+                      <DropdownMenuSeparator />
+                      {getSignatories().map((signatory) => (
+                        <DropdownMenuItem
+                          key={signatory.id}
+                          onClick={() => insertSignaturePlaceholder(signatory)}
+                          data-testid={`menu-signatory-${signatory.id}`}
+                        >
+                          <FileSignature className="h-4 w-4 mr-2" />
+                          <div className="flex flex-col">
+                            <span className="text-sm">{signatory.name}</span>
+                            {signatory.email && (
+                              <span className="text-xs text-muted-foreground">{signatory.email}</span>
+                            )}
+                          </div>
+                        </DropdownMenuItem>
+                      ))}
+                    </>
+                  ) : (
+                    <div className="px-2 py-3 text-sm text-muted-foreground text-center">
+                      <p>No signatories added yet.</p>
+                      <p className="text-xs mt-1">Add signatories in the Signatures panel first.</p>
+                    </div>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
 
             <div className="flex-1" />

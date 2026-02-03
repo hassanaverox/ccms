@@ -287,40 +287,45 @@
   }
 }
 
-/* Signature Placeholder Styles */
+/* Signature Placeholder Styles - Compact inline signature field */
 .signature-placeholder {
-  border: 2px dashed hsl(var(--primary));
-  border-radius: var(--radius);
-  padding: 1rem;
-  margin: 1rem 0;
-  background: hsl(var(--primary) / 0.05);
-  text-align: center;
-}
-
-.signature-placeholder-content {
-  display: flex;
-  flex-direction: column;
+  display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.5rem;
+  border: 1px dashed hsl(var(--primary));
+  border-radius: var(--radius);
+  padding: 0.25rem 0.75rem;
+  margin: 0 0.25rem;
+  background: hsl(var(--primary) / 0.05);
+  min-width: 180px;
+  max-width: 280px;
 }
 
-.signature-placeholder-icon {
-  color: hsl(var(--primary));
-  font-weight: 600;
-  font-size: 0.875rem;
-}
-
-.signature-placeholder-text {
+.signature-placeholder-name {
   color: hsl(var(--primary));
   font-weight: 500;
-  font-size: 0.875rem;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.signature-placeholder-hint {
+.signature-placeholder-label {
   color: hsl(var(--muted-foreground));
-  font-size: 0.75rem;
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .dark .signature-placeholder {
   background: hsl(var(--primary) / 0.1);
+}
+
+/* Remove TipTap editor focus outline */
+.ProseMirror:focus {
+  outline: none !important;
+}
+
+.ProseMirror-focused {
+  outline: none !important;
 }
