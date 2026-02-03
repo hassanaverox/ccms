@@ -333,9 +333,18 @@
   background: hsl(var(--primary) / 0.05);
   min-width: 200px;
   min-height: 60px;
-  cursor: default;
+  cursor: grab;
   user-select: none;
   vertical-align: middle;
+}
+
+/* Selected state in TipTap - essential for showing deletion is possible */
+.ProseMirror-selectednode .signature-placeholder-box,
+.signature-placeholder-box.ProseMirror-selectednode {
+  border-color: hsl(var(--destructive));
+  border-style: solid;
+  outline: 2px solid hsl(var(--destructive) / 0.3);
+  outline-offset: 2px;
 }
 
 .signature-placeholder-inner {

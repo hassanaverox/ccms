@@ -171,6 +171,8 @@ const SignaturePlaceholder = Node.create({
   group: 'inline',
   inline: true,
   atom: true,
+  draggable: true,
+  selectable: true,
 
   addAttributes() {
     return {
@@ -195,6 +197,7 @@ const SignaturePlaceholder = Node.create({
         'data-signature-placeholder': '',
         'class': 'signature-placeholder-box',
         'contenteditable': 'false',
+        'draggable': 'true',
       }),
       [
         'span',
@@ -211,6 +214,25 @@ const SignaturePlaceholder = Node.create({
         ],
       ],
     ];
+  },
+
+  addKeyboardShortcuts() {
+    return {
+      'Backspace': ({ editor }) => {
+        // Only handle if a signature placeholder is selected
+        if (editor.isActive('signaturePlaceholder')) {
+          return editor.commands.deleteSelection();
+        }
+        return false; // Let other handlers process the key
+      },
+      'Delete': ({ editor }) => {
+        // Only handle if a signature placeholder is selected
+        if (editor.isActive('signaturePlaceholder')) {
+          return editor.commands.deleteSelection();
+        }
+        return false; // Let other handlers process the key
+      },
+    };
   },
 
   addCommands() {

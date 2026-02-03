@@ -643,11 +643,12 @@ export function registerDraftRoutes(app: Express) {
             });
         }
 
-        // Update required signatures count
+        // Update required signatures count and enable signing
         await db
           .update(schema.caseDrafts)
           .set({
-            requiredSignatures: (draft.requiredSignatures || 1) + 1,
+            requiresSignature: true,
+            requiredSignatures: (draft.requiredSignatures || 0) + 1,
             updatedAt: new Date(),
           })
           .where(eq(schema.caseDrafts.id, id));
@@ -717,11 +718,12 @@ export function registerDraftRoutes(app: Express) {
             invitedBy: userId,
           });
         
-        // Update required signatures count
+        // Update required signatures count and enable signing
         await db
           .update(schema.caseDrafts)
           .set({
-            requiredSignatures: (draft.requiredSignatures || 1) + 1,
+            requiresSignature: true,
+            requiredSignatures: (draft.requiredSignatures || 0) + 1,
             updatedAt: new Date(),
           })
           .where(eq(schema.caseDrafts.id, id));
