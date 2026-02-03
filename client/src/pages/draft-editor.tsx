@@ -47,6 +47,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -150,6 +152,7 @@ import {
   Plus,
   RotateCcw,
   UserCheck,
+  UserPlus,
   Edit3,
   Eye as EyeIcon
 } from "lucide-react";
@@ -319,10 +322,24 @@ export default function DraftEditorPage() {
   const [signDialogOpen, setSignDialogOpen] = useState(false);
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
+  const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
+  const [signatoryDialogOpen, setSignatoryDialogOpen] = useState(false);
   const [rejectionReason, setRejectionReason] = useState("");
   const [newComment, setNewComment] = useState("");
   const [changeNotes, setChangeNotes] = useState("");
   const [linkUrl, setLinkUrl] = useState("");
+  
+  // Invite collaborator state
+  const [selectedUserId, setSelectedUserId] = useState("");
+  const [collabCanEdit, setCollabCanEdit] = useState(false);
+  const [collabCanApprove, setCollabCanApprove] = useState(false);
+  const [collabCanSign, setCollabCanSign] = useState(false);
+  
+  // Signatory state
+  const [signatoryType, setSignatoryType] = useState<"internal" | "external">("internal");
+  const [selectedSignatoryId, setSelectedSignatoryId] = useState("");
+  const [externalSignatoryName, setExternalSignatoryName] = useState("");
+  const [externalSignatoryEmail, setExternalSignatoryEmail] = useState("");
 
   const signatureCanvasRef = useRef<HTMLCanvasElement>(null);
   const [signatureType, setSignatureType] = useState<"drawn" | "typed">("drawn");
@@ -333,6 +350,16 @@ export default function DraftEditorPage() {
   const { data: draft, isLoading, refetch } = useQuery<DraftFull>({
     queryKey: ["/api/drafts", id],
     enabled: !!id,
+  });
+
+  // Fetch users for collaborator/signatory selection
+  interface UserOption {
+    id: string;
+    fullName: string;
+    email: string;
+  }
+  const { data: usersData } = useQuery<UserOption[]>({
+    queryKey: ["/api/admin/users"],
   });
 
   const currentVersion = draft?.versions?.[0];
@@ -501,6 +528,55 @@ export default function DraftEditorPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/drafts", id] });
       toast({ title: "Share link created" });
+    },
+  });
+
+  // Add collaborator mutation
+  const addCollaboratorMutation = useMutation({
+    mutationFn: async (data: { userIds: string[]; canComment?: boolean; canEdit: boolean; canApprove: boolean; canSign: boolean }) => 
+      apiRequest("POST", `/api/drafts/${id}/collaborators`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/drafts", id] });
+      setInviteDialogOpen(false);
+      setSelectedUserId("");
+      setCollabCanEdit(false);
+      setCollabCanApprove(false);
+      setCollabCanSign(false);
+      toast({ title: "Collaborator Added", description: "User has been added to this draft." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to add collaborator.", variant: "destructive" });
+    },
+  });
+
+  // Remove collaborator mutation
+  const removeCollaboratorMutation = useMutation({
+    mutationFn: async (collabId: string) => 
+      apiRequest("DELETE", `/api/drafts/${id}/collaborators/${collabId}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/drafts", id] });
+      toast({ title: "Collaborator Removed" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to remove collaborator.", variant: "destructive" });
+    },
+  });
+
+  // Add signatory mutation
+  const addSignatoryMutation = useMutation({
+    mutationFn: async (data: { userId?: string; externalEmail?: string; externalName?: string }) => 
+      apiRequest("POST", `/api/drafts/${id}/signatories`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/drafts", id] });
+      setSignatoryDialogOpen(false);
+      setSelectedSignatoryId("");
+      setExternalSignatoryName("");
+      setExternalSignatoryEmail("");
+      setSignatoryType("internal");
+      toast({ title: "Signatory Added", description: "Signatory has been added to this draft." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to add signatory.", variant: "destructive" });
     },
   });
 
@@ -1309,10 +1385,22 @@ export default function DraftEditorPage() {
               <ScrollArea className="flex-1">
                 {/* Team Members */}
                 <div className="p-3 border-b">
-                  <h4 className="text-sm font-medium mb-2 flex items-center gap-2">
-                    <Users className="h-3 w-3" />
-                    Team ({draft.collaborators?.length || 0})
-                  </h4>
+                  <div className="flex items-center justify-between mb-2">
+                    <h4 className="text-sm font-medium flex items-center gap-2">
+                      <Users className="h-3 w-3" />
+                      Team ({(draft.collaborators?.length || 0) + 1})
+                    </h4>
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      className="h-6 text-xs"
+                      onClick={() => setInviteDialogOpen(true)}
+                      data-testid="button-invite-collaborator"
+                    >
+                      <UserPlus className="h-3 w-3 mr-1" />
+                      Invite
+                    </Button>
+                  </div>
                   <div className="space-y-2">
                     {/* Creator */}
                     {draft.creator && (
@@ -1330,7 +1418,7 @@ export default function DraftEditorPage() {
                       </div>
                     )}
                     {draft.collaborators?.map((collab) => (
-                      <div key={collab.id} className="flex items-center gap-2 p-2 rounded-md hover-elevate">
+                      <div key={collab.id} className="flex items-center gap-2 p-2 rounded-md hover-elevate group">
                         <Avatar className="h-7 w-7">
                           <AvatarFallback className="text-xs">
                             {collab.user?.fullName?.charAt(0) || "?"}
@@ -1344,6 +1432,15 @@ export default function DraftEditorPage() {
                             {collab.canSign && <Badge variant="secondary" className="text-[10px] px-1 py-0"><PenLine className="h-2 w-2 mr-0.5" />Sign</Badge>}
                           </div>
                         </div>
+                        <Button 
+                          variant="ghost" 
+                          size="icon" 
+                          className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+                          onClick={() => removeCollaboratorMutation.mutate(collab.id)}
+                          data-testid={`button-remove-collaborator-${collab.id}`}
+                        >
+                          <X className="h-3 w-3 text-muted-foreground" />
+                        </Button>
                       </div>
                     ))}
                   </div>
@@ -1378,10 +1475,22 @@ export default function DraftEditorPage() {
                 {/* Signatures */}
                 {draft.requiresSignature && (
                   <div className="p-3 border-b">
-                    <h4 className="text-sm font-medium mb-2 flex items-center gap-2">
-                      <FileSignature className="h-3 w-3" />
-                      Signatures ({draft.signatureCount}/{draft.requiredSignatures})
-                    </h4>
+                    <div className="flex items-center justify-between mb-2">
+                      <h4 className="text-sm font-medium flex items-center gap-2">
+                        <FileSignature className="h-3 w-3" />
+                        Signatures ({draft.signatureCount}/{draft.requiredSignatures})
+                      </h4>
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        className="h-6 text-xs"
+                        onClick={() => setSignatoryDialogOpen(true)}
+                        data-testid="button-add-signatory"
+                      >
+                        <UserPlus className="h-3 w-3 mr-1" />
+                        Add
+                      </Button>
+                    </div>
                     <div className="space-y-2">
                       {draft.signatures?.map((sig) => (
                         <div key={sig.id} className="flex items-center gap-2 p-2 rounded-md bg-green-500/10 border border-green-500/20">
@@ -1411,7 +1520,7 @@ export default function DraftEditorPage() {
                   <div className="flex items-center justify-between mb-2">
                     <h4 className="text-sm font-medium flex items-center gap-2">
                       <MessageSquare className="h-3 w-3" />
-                      Comments ({draft.comments?.filter(c => c.status === "open").length || 0})
+                      Comments ({draft.comments?.filter(c => c.status === "active").length || 0})
                     </h4>
                     <Button variant="ghost" size="sm" className="h-6 text-xs" onClick={() => { setActiveTab("comments"); setSidebarOpen(true); }}>
                       View All
@@ -1451,7 +1560,7 @@ export default function DraftEditorPage() {
             </Button>
             <Button variant="ghost" size="sm" onClick={() => { setActiveTab("comments"); setSidebarOpen(true); }}>
               <MessageSquare className="h-4 w-4 mr-1" />
-              Comments ({draft.comments?.filter(c => c.status === "open").length || 0})
+              Comments ({draft.comments?.filter(c => c.status === "active").length || 0})
             </Button>
             {!showCollabPanel && (
               <Button variant="ghost" size="sm" onClick={() => setShowCollabPanel(true)}>
@@ -1536,7 +1645,7 @@ export default function DraftEditorPage() {
                               </Avatar>
                               <span className="text-sm font-medium">{comment.author?.fullName}</span>
                             </div>
-                            {comment.status === "open" && (
+                            {comment.status === "active" && (
                               <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => resolveCommentMutation.mutate(comment.id)}>
                                 <Check className="h-3 w-3" />
                               </Button>
@@ -1720,6 +1829,190 @@ export default function DraftEditorPage() {
             <Button variant="outline" onClick={() => setLinkDialogOpen(false)}>Cancel</Button>
             <Button onClick={insertLink} disabled={!linkUrl}>
               Insert Link
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Invite Collaborator Dialog */}
+      <Dialog open={inviteDialogOpen} onOpenChange={setInviteDialogOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>Invite Collaborator</DialogTitle>
+            <DialogDescription>
+              Select a user to add as a collaborator and assign their permissions.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Select User</Label>
+              <Select value={selectedUserId} onValueChange={setSelectedUserId}>
+                <SelectTrigger data-testid="select-collaborator-user">
+                  <SelectValue placeholder="Choose a user..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {usersData?.filter(u => 
+                    u.id !== draft?.createdBy && 
+                    !draft?.collaborators?.some(c => c.userId === u.id)
+                  ).map(user => (
+                    <SelectItem key={user.id} value={user.id}>
+                      {user.fullName} ({user.email})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            
+            <div className="space-y-3">
+              <Label>Permissions</Label>
+              <div className="space-y-2">
+                <div className="flex items-center space-x-2">
+                  <Checkbox 
+                    id="canEdit" 
+                    checked={collabCanEdit} 
+                    onCheckedChange={(c) => setCollabCanEdit(!!c)}
+                    data-testid="checkbox-can-edit"
+                  />
+                  <label htmlFor="canEdit" className="text-sm flex items-center gap-2">
+                    <Edit3 className="h-3 w-3" /> Can Edit
+                    <span className="text-muted-foreground text-xs">- Can modify document content</span>
+                  </label>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <Checkbox 
+                    id="canApprove" 
+                    checked={collabCanApprove} 
+                    onCheckedChange={(c) => setCollabCanApprove(!!c)}
+                    data-testid="checkbox-can-approve"
+                  />
+                  <label htmlFor="canApprove" className="text-sm flex items-center gap-2">
+                    <UserCheck className="h-3 w-3" /> Can Approve
+                    <span className="text-muted-foreground text-xs">- Can approve/reject document</span>
+                  </label>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <Checkbox 
+                    id="canSign" 
+                    checked={collabCanSign} 
+                    onCheckedChange={(c) => setCollabCanSign(!!c)}
+                    data-testid="checkbox-can-sign"
+                  />
+                  <label htmlFor="canSign" className="text-sm flex items-center gap-2">
+                    <PenLine className="h-3 w-3" /> Can Sign
+                    <span className="text-muted-foreground text-xs">- Can sign the document</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setInviteDialogOpen(false)}>Cancel</Button>
+            <Button 
+              onClick={() => addCollaboratorMutation.mutate({
+                userIds: [selectedUserId],
+                canComment: true,
+                canEdit: collabCanEdit,
+                canApprove: collabCanApprove,
+                canSign: collabCanSign,
+              })} 
+              disabled={!selectedUserId || addCollaboratorMutation.isPending}
+              data-testid="button-add-collaborator"
+            >
+              {addCollaboratorMutation.isPending ? "Adding..." : "Add Collaborator"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Signatory Dialog */}
+      <Dialog open={signatoryDialogOpen} onOpenChange={setSignatoryDialogOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>Add Signatory</DialogTitle>
+            <DialogDescription>
+              Add a signatory to this document. Internal users will sign within the system. 
+              External signatories will receive an email request.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <RadioGroup 
+              value={signatoryType} 
+              onValueChange={(v) => setSignatoryType(v as "internal" | "external")}
+              className="flex gap-4"
+            >
+              <div className="flex items-center space-x-2">
+                <RadioGroupItem value="internal" id="internal" />
+                <Label htmlFor="internal">System User</Label>
+              </div>
+              <div className="flex items-center space-x-2">
+                <RadioGroupItem value="external" id="external" />
+                <Label htmlFor="external">External (via Email)</Label>
+              </div>
+            </RadioGroup>
+            
+            {signatoryType === "internal" ? (
+              <div className="space-y-2">
+                <Label>Select User</Label>
+                <Select value={selectedSignatoryId} onValueChange={setSelectedSignatoryId}>
+                  <SelectTrigger data-testid="select-signatory-user">
+                    <SelectValue placeholder="Choose a user..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {usersData?.map(user => (
+                      <SelectItem key={user.id} value={user.id}>
+                        {user.fullName} ({user.email})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Label>Full Name</Label>
+                  <Input 
+                    placeholder="John Smith"
+                    value={externalSignatoryName}
+                    onChange={(e) => setExternalSignatoryName(e.target.value)}
+                    data-testid="input-external-name"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Email Address</Label>
+                  <Input 
+                    type="email"
+                    placeholder="john.smith@example.com"
+                    value={externalSignatoryEmail}
+                    onChange={(e) => setExternalSignatoryEmail(e.target.value)}
+                    data-testid="input-external-email"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    An email will be sent to this address with a link to sign the document.
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSignatoryDialogOpen(false)}>Cancel</Button>
+            <Button 
+              onClick={() => {
+                if (signatoryType === "internal") {
+                  addSignatoryMutation.mutate({ userId: selectedSignatoryId });
+                } else {
+                  addSignatoryMutation.mutate({ 
+                    externalName: externalSignatoryName, 
+                    externalEmail: externalSignatoryEmail 
+                  });
+                }
+              }} 
+              disabled={
+                addSignatoryMutation.isPending || 
+                (signatoryType === "internal" ? !selectedSignatoryId : (!externalSignatoryName || !externalSignatoryEmail))
+              }
+              data-testid="button-add-signatory"
+            >
+              {addSignatoryMutation.isPending ? "Adding..." : "Add Signatory"}
             </Button>
           </DialogFooter>
         </DialogContent>

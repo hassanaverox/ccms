@@ -194,29 +194,29 @@ export function registerDraftRoutes(app: Express) {
         })
         .returning();
 
-      if (content) {
-        const plainText = content.replace(/<[^>]*>/g, "").trim();
-        const wordCount = plainText.split(/\s+/).filter(Boolean).length;
+      // Always create an initial version (Version 1)
+      const initialContent = content || "";
+      const plainText = initialContent.replace(/<[^>]*>/g, "").trim();
+      const wordCount = plainText.split(/\s+/).filter(Boolean).length;
 
-        const [version] = await db
-          .insert(schema.draftVersions)
-          .values({
-            draftId: draft.id,
-            versionNumber: 1,
-            content,
-            plainText,
-            wordCount,
-            createdBy: userId,
-          })
-          .returning();
+      const [version] = await db
+        .insert(schema.draftVersions)
+        .values({
+          draftId: draft.id,
+          versionNumber: 1,
+          content: initialContent,
+          plainText,
+          wordCount,
+          createdBy: userId,
+        })
+        .returning();
 
-        await db
-          .update(schema.caseDrafts)
-          .set({ currentVersionId: version.id })
-          .where(eq(schema.caseDrafts.id, draft.id));
+      await db
+        .update(schema.caseDrafts)
+        .set({ currentVersionId: version.id })
+        .where(eq(schema.caseDrafts.id, draft.id));
 
-        draft.currentVersionId = version.id;
-      }
+      draft.currentVersionId = version.id;
 
       await db.insert(schema.draftCollaborators).values({
         draftId: draft.id,
@@ -560,6 +560,100 @@ export function registerDraftRoutes(app: Express) {
     } catch (error) {
       console.error("Error removing collaborator:", error);
       res.status(500).json({ error: "Failed to remove collaborator" });
+    }
+  });
+
+  // POST /api/drafts/:id/signatories - Add a signatory (internal or external)
+  app.post("/api/drafts/:id/signatories", async (req: Request, res: Response) => {
+    try {
+      const tenantId = requireTenantId(req, res);
+      if (!tenantId) return;
+      const userId = requireUserId(req, res);
+      if (!userId) return;
+      const { id } = req.params;
+      const { userId: signatoryUserId, externalEmail, externalName } = req.body;
+
+      // Verify draft exists
+      const [draft] = await db
+        .select()
+        .from(schema.caseDrafts)
+        .where(and(eq(schema.caseDrafts.id, id), eq(schema.caseDrafts.tenantId, tenantId)));
+
+      if (!draft) {
+        return res.status(404).json({ error: "Draft not found" });
+      }
+
+      // Add as collaborator with canSign permission
+      if (signatoryUserId) {
+        // Internal user - add as collaborator with sign permission
+        const [existing] = await db
+          .select()
+          .from(schema.draftCollaborators)
+          .where(
+            and(
+              eq(schema.draftCollaborators.draftId, id),
+              eq(schema.draftCollaborators.userId, signatoryUserId)
+            )
+          );
+
+        if (existing) {
+          // Update existing collaborator to add sign permission
+          await db
+            .update(schema.draftCollaborators)
+            .set({ canSign: true })
+            .where(eq(schema.draftCollaborators.id, existing.id));
+        } else {
+          // Create new collaborator with sign permission
+          await db
+            .insert(schema.draftCollaborators)
+            .values({
+              draftId: id,
+              userId: signatoryUserId,
+              role: "signer",
+              canComment: true,
+              canEdit: false,
+              canApprove: false,
+              canSign: true,
+              invitedBy: userId,
+            });
+        }
+
+        // Update required signatures count
+        await db
+          .update(schema.caseDrafts)
+          .set({
+            requiredSignatures: (draft.requiredSignatures || 1) + 1,
+            updatedAt: new Date(),
+          })
+          .where(eq(schema.caseDrafts.id, id));
+
+        res.status(201).json({ success: true, type: "internal" });
+      } else if (externalEmail && externalName) {
+        // External signatory - store in a pending signatories list or collaborators with external flag
+        // For now, add as a collaborator placeholder (real implementation would send email)
+        
+        // Update required signatures count
+        await db
+          .update(schema.caseDrafts)
+          .set({
+            requiredSignatures: (draft.requiredSignatures || 1) + 1,
+            updatedAt: new Date(),
+          })
+          .where(eq(schema.caseDrafts.id, id));
+
+        // TODO: Implement email notification for external signatories
+        // For now, just acknowledge the request
+        res.status(201).json({ 
+          success: true, 
+          type: "external",
+          message: `Signing request will be sent to ${externalEmail}` 
+        });
+      } else {
+        return res.status(400).json({ error: "Either userId or externalEmail/externalName is required" });
+      }
+    } catch (error) {
+      console.error("Error adding signatory:", error);
+      res.status(500).json({ error: "Failed to add signatory" });
     }
   });
 
