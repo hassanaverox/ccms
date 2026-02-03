@@ -1112,6 +1112,227 @@ export const siemDeliveryLogs = pgTable("siem_delivery_logs", {
 export type SiemDeliveryLog = typeof siemDeliveryLogs.$inferSelect;
 export type InsertSiemDeliveryLog = typeof siemDeliveryLogs.$inferInsert;
 
+// =====================================================
+// CASE DRAFTING SYSTEM - Document Collaboration & eSigning
+// =====================================================
+
+// Case Drafts - Main draft documents with rich text content
+export const caseDrafts = pgTable("case_drafts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").references(() => tenants.id).notNull(),
+  caseId: varchar("case_id").references(() => cases.id),
+  title: text("title").notNull(),
+  description: text("description"),
+  // Status: draft, submitted, under_review, approved, rejected, signed, finalized
+  status: text("status").notNull().default("draft"),
+  // Document type: pleading, motion, brief, contract, agreement, letter, notice, other
+  documentType: text("document_type").notNull().default("other"),
+  // Current version reference
+  currentVersionId: varchar("current_version_id"),
+  // Workflow tracking
+  submittedAt: timestamp("submitted_at"),
+  submittedBy: varchar("submitted_by").references(() => users.id),
+  approvedAt: timestamp("approved_at"),
+  approvedBy: varchar("approved_by").references(() => users.id),
+  rejectedAt: timestamp("rejected_at"),
+  rejectedBy: varchar("rejected_by").references(() => users.id),
+  rejectionReason: text("rejection_reason"),
+  // Signing status
+  requiresSignature: boolean("requires_signature").default(false),
+  signatureCount: integer("signature_count").default(0),
+  requiredSignatures: integer("required_signatures").default(1),
+  // Access control
+  isPublic: boolean("is_public").default(false),
+  shareToken: varchar("share_token"),
+  // Metadata
+  createdBy: varchar("created_by").references(() => users.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export type CaseDraft = typeof caseDrafts.$inferSelect;
+export type InsertCaseDraft = typeof caseDrafts.$inferInsert;
+export const insertCaseDraftSchema = createInsertSchema(caseDrafts).omit({ 
+  id: true, createdAt: true, updatedAt: true 
+});
+
+// Draft Versions - Version history for each draft
+export const draftVersions = pgTable("draft_versions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  draftId: varchar("draft_id").references(() => caseDrafts.id).notNull(),
+  versionNumber: integer("version_number").notNull(),
+  // Rich text content stored as HTML
+  content: text("content").notNull(),
+  // Plain text extract for search
+  plainText: text("plain_text"),
+  // Change summary
+  changeNotes: text("change_notes"),
+  // Word count for tracking
+  wordCount: integer("word_count").default(0),
+  // Author of this version
+  createdBy: varchar("created_by").references(() => users.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type DraftVersion = typeof draftVersions.$inferSelect;
+export type InsertDraftVersion = typeof draftVersions.$inferInsert;
+export const insertDraftVersionSchema = createInsertSchema(draftVersions).omit({ 
+  id: true, createdAt: true 
+});
+
+// Draft Comments - Inline and general comments on drafts
+export const draftComments = pgTable("draft_comments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  draftId: varchar("draft_id").references(() => caseDrafts.id).notNull(),
+  versionId: varchar("version_id").references(() => draftVersions.id),
+  // Parent comment for threading
+  parentId: varchar("parent_id"),
+  // Comment content
+  content: text("content").notNull(),
+  // Selection anchor for inline comments (JSON: {from, to, text})
+  selectionAnchor: text("selection_anchor"),
+  // Status: active, resolved, deleted
+  status: text("status").notNull().default("active"),
+  resolvedAt: timestamp("resolved_at"),
+  resolvedBy: varchar("resolved_by").references(() => users.id),
+  // Author
+  authorId: varchar("author_id").references(() => users.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export type DraftComment = typeof draftComments.$inferSelect;
+export type InsertDraftComment = typeof draftComments.$inferInsert;
+export const insertDraftCommentSchema = createInsertSchema(draftComments).omit({ 
+  id: true, createdAt: true, updatedAt: true 
+});
+
+// Draft Collaborators - Access control for drafts
+export const draftCollaborators = pgTable("draft_collaborators", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  draftId: varchar("draft_id").references(() => caseDrafts.id).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  // Role: viewer, editor, reviewer, approver
+  role: text("role").notNull().default("viewer"),
+  // Permissions
+  canComment: boolean("can_comment").default(true),
+  canEdit: boolean("can_edit").default(false),
+  canApprove: boolean("can_approve").default(false),
+  canSign: boolean("can_sign").default(false),
+  // Invitation tracking
+  invitedBy: varchar("invited_by").references(() => users.id),
+  invitedAt: timestamp("invited_at").defaultNow(),
+  // Last access
+  lastAccessedAt: timestamp("last_accessed_at"),
+});
+
+export type DraftCollaborator = typeof draftCollaborators.$inferSelect;
+export type InsertDraftCollaborator = typeof draftCollaborators.$inferInsert;
+export const insertDraftCollaboratorSchema = createInsertSchema(draftCollaborators).omit({ 
+  id: true, invitedAt: true 
+});
+
+// Signing Certificates - Digital certificates for advanced eSigning (Super Admin)
+// NOTE: Defined before draftSignatures to avoid circular reference
+export const signingCertificates = pgTable("signing_certificates", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").references(() => tenants.id).notNull(),
+  // Certificate details
+  name: text("name").notNull(),
+  description: text("description"),
+  // Certificate type: organization, personal, timestamp
+  certificateType: text("certificate_type").notNull().default("organization"),
+  // File storage (encrypted in object storage)
+  filePath: text("file_path").notNull(),
+  fileName: text("file_name").notNull(),
+  // Certificate metadata
+  issuer: text("issuer"),
+  subject: text("subject"),
+  serialNumber: text("serial_number"),
+  validFrom: timestamp("valid_from"),
+  validUntil: timestamp("valid_until"),
+  // Thumbprint for verification
+  thumbprint: text("thumbprint"),
+  // Status
+  isActive: boolean("is_active").default(true),
+  isDefault: boolean("is_default").default(false),
+  // Usage tracking
+  usageCount: integer("usage_count").default(0),
+  lastUsedAt: timestamp("last_used_at"),
+  // Management
+  uploadedBy: varchar("uploaded_by").references(() => users.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export type SigningCertificate = typeof signingCertificates.$inferSelect;
+export type InsertSigningCertificate = typeof signingCertificates.$inferInsert;
+export const insertSigningCertificateSchema = createInsertSchema(signingCertificates).omit({ 
+  id: true, createdAt: true, updatedAt: true 
+});
+
+// Draft Signatures - eSigning records
+export const draftSignatures = pgTable("draft_signatures", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  draftId: varchar("draft_id").references(() => caseDrafts.id).notNull(),
+  // Signer information
+  signerId: varchar("signer_id").references(() => users.id).notNull(),
+  signerName: text("signer_name").notNull(),
+  signerEmail: text("signer_email"),
+  signerDesignation: text("signer_designation"),
+  // Signature type: drawn, typed, uploaded
+  signatureType: text("signature_type").notNull().default("drawn"),
+  // Signature data (base64 image for drawn, text for typed)
+  signatureData: text("signature_data").notNull(),
+  // If using a digital certificate
+  certificateId: varchar("certificate_id").references(() => signingCertificates.id),
+  // Signature placement (JSON: {page, x, y, width, height})
+  placement: text("placement"),
+  // IP address and user agent for audit
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+  // Verification
+  isVerified: boolean("is_verified").default(false),
+  verifiedAt: timestamp("verified_at"),
+  // Timestamps
+  signedAt: timestamp("signed_at").defaultNow().notNull(),
+});
+
+export type DraftSignature = typeof draftSignatures.$inferSelect;
+export type InsertDraftSignature = typeof draftSignatures.$inferInsert;
+export const insertDraftSignatureSchema = createInsertSchema(draftSignatures).omit({ 
+  id: true, signedAt: true 
+});
+
+// Extended types for drafting system
+export interface CaseDraftWithDetails extends CaseDraft {
+  case?: Case;
+  currentVersion?: DraftVersion;
+  versions?: DraftVersion[];
+  comments?: DraftCommentWithAuthor[];
+  collaborators?: DraftCollaboratorWithUser[];
+  signatures?: DraftSignatureWithDetails[];
+  creator?: User;
+  approver?: User;
+  rejector?: User;
+}
+
+export interface DraftCommentWithAuthor extends DraftComment {
+  author?: User;
+  resolver?: User;
+  replies?: DraftCommentWithAuthor[];
+}
+
+export interface DraftCollaboratorWithUser extends DraftCollaborator {
+  user?: User;
+  inviter?: User;
+}
+
+export interface DraftSignatureWithDetails extends DraftSignature {
+  signer?: User;
+  certificate?: SigningCertificate;
+}
+
 // Insert schemas for security tables
 export const insertAuditLogSchema = createInsertSchema(auditLogs).omit({ id: true, createdAt: true });
 export const insertSecurityEventSchema = createInsertSchema(securityEvents).omit({ id: true, createdAt: true });
