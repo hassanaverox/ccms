@@ -43,6 +43,8 @@ import PendingApprovalsPage from "@/pages/pending-approvals";
 import SettingsPage from "@/pages/settings";
 import AdminSettingsPage from "@/pages/admin-settings";
 import TrainingPage from "@/pages/training";
+import DraftsPage from "@/pages/drafts";
+import DraftEditorPage from "@/pages/draft-editor";
 import LoginPage from "@/pages/login";
 import ResetPasswordPage from "@/pages/reset-password";
 import NotFound from "@/pages/not-found";
@@ -57,6 +59,8 @@ function Router() {
       <Route path="/cases/:id/edit" component={CaseFormPage} />
       <Route path="/calendar" component={CalendarPage} />
       <Route path="/documents" component={DocumentsPage} />
+      <Route path="/drafts" component={DraftsPage} />
+      <Route path="/drafts/:id" component={DraftEditorPage} />
       <Route path="/alerts" component={AlertsPage} />
       <Route path="/lawyers" component={LawyersPage} />
       <Route path="/pending-approvals" component={PendingApprovalsPage} />

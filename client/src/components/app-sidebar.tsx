@@ -27,6 +27,7 @@ import {
   Shield,
   ClipboardCheck,
   GraduationCap,
+  PenLine,
 } from "lucide-react";
 import averoxLogo from "@assets/averox_logo_origingal_file_1768895505113.png";
 import {
@@ -60,6 +61,7 @@ const mainNavItems = [
   { title: "Cases", icon: Briefcase, href: "/cases" },
   { title: "Calendar", icon: Calendar, href: "/calendar" },
   { title: "Documents", icon: FileText, href: "/documents" },
+  { title: "Drafts", icon: PenLine, href: "/drafts" },
   { title: "Alerts", icon: Bell, href: "/alerts" },
 ];
 
