@@ -623,8 +623,19 @@ export default function DraftEditorPage() {
   const insertSignaturePlaceholder = (signatory: { id: string; name: string; email?: string }) => {
     if (!editor) return;
     const signatureId = `sig-${signatory.id}-${Date.now()}`;
-    const signatureHtml = `<span class="signature-placeholder" data-signature-id="${signatureId}" data-signatory-id="${signatory.id}" data-type="signature-field" contenteditable="false"><span class="signature-placeholder-label">Sign:</span><span class="signature-placeholder-name">${signatory.name}</span></span>`;
-    editor.chain().focus().insertContent(signatureHtml).run();
+    // Use a simple text marker that's styled with CSS via marks
+    editor.chain().focus().insertContent([
+      {
+        type: 'text',
+        text: `[Sign: ${signatory.name}]`,
+        marks: [
+          {
+            type: 'highlight',
+            attrs: { color: '#d1fae5' }
+          }
+        ]
+      }
+    ]).run();
   };
   
   // Get all signatories (collaborators with canSign permission)
