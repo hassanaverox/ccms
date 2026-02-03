@@ -572,6 +572,14 @@ export function registerAdminRoutes(app: Express): void {
         updateData.password = await bcrypt.hash(updateData.password, 10);
       }
 
+      // Convert empty strings to null for optional foreign key fields
+      if (updateData.departmentId === '') {
+        updateData.departmentId = null;
+      }
+      if (updateData.roleId === '') {
+        updateData.roleId = null;
+      }
+
       const user = await storage.updateUser(id, updateData);
       if (!user) {
         return res.status(404).json({ error: "User not found" });
